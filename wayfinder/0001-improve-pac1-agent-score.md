@@ -30,8 +30,11 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   diff scope) is done in code, leaving the model the judgement calls.
 - **Models:** OpenAI only. The agent model is `gpt-6-luna`; `gpt-6.1-terra` is the
   reference to measure the harness against, not a candidate.
-- **Budget:** $30 of model spend for data gathering and analysis; ask the user
-  before every full run.
+- **Budget:** $30 of model spend for data gathering and analysis. Stop and ask only
+  if a run costs far more than estimated or the budget would be exceeded.
+- **Keep moving (user, 2026-11-25):** when a ticket closes, start the next frontier
+  ticket directly without asking; this includes the runs inside a ticket. HITL
+  tickets still need the user for their decisions.
 - **Groundwork exception:** this map may execute two task tickets (run recording,
   baseline runs) because the analysis needs their data. Everything else is decisions.
 - Tracker: local markdown, see [README](README.md). Frontier: `uv run python wayfinder/frontier.py`.
