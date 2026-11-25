@@ -13,6 +13,9 @@ from pac1.pricing import cost_usd
 # Per-reply output cap. A NextStep is small; the sample's 16384 let gpt-6-luna
 # run away in a single reply and kill the trial.
 MAX_OUTPUT_TOKENS = 4096
+# Per-request timeout. The default (600 s) let a stalled request block a trial for
+# minutes; the client retries timed-out requests itself (max_retries).
+REQUEST_TIMEOUT_S = 90
 # Extra attempts when a reply can't be parsed (length cap hit, invalid JSON).
 PARSE_RETRIES = 1
 
@@ -59,7 +62,7 @@ class LLM:
     def __init__(self, model: str, max_output_tokens: int = MAX_OUTPUT_TOKENS):
         self.model = model
         self.max_output_tokens = max_output_tokens
-        self._client = OpenAI()
+        self._client = OpenAI(timeout=REQUEST_TIMEOUT_S, max_retries=2)
 
     def next_step(self, messages: list[dict]) -> StepReply:
         """Ask for the next step; retry once on an unparseable reply.
@@ -92,6 +95,8 @@ class LLM:
                     raise
                 attempt.finish_reason = "length"
                 attempt.error = f"hit {self.max_output_tokens}-token output cap (400)"
+            except openai.APITimeoutError:
+                attempt.error = f"request timed out after {REQUEST_TIMEOUT_S}s (and client retries)"
             except ValidationError as exc:
                 attempt.error = f"invalid NextStep: {exc.error_count()} errors"
             attempt.elapsed_ms = int((time.time() - started) * 1000)
