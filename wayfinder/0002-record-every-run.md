@@ -4,7 +4,7 @@ title: Record every run
 labels: wayfinder:task
 parent: 1
 blocked_by: []
-assignee:
+assignee: claude
 status: open
 ---
 
