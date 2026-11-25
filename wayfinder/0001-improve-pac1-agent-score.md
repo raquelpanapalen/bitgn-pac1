@@ -34,6 +34,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 <!-- one line per closed ticket -->
 
 - [What can the benchmark environment do that the sample ignores?](0003-unused-environment-capabilities.md): grading is on calls/outcome/refs/side effects; sample silently caps search at 20, can finish without an Answer, never reads GetTrial, and has no free single-task mode.
+- [How do the best public PAC1 agents work?](0004-best-public-pac1-agents.md): blind winners scored 87–92 on the PROD Hall of Fame with code-enforced verification and runtime-tracked refs; wrapping Codex CLI with hand-tuned DEV rules is the crowded path; DEV perfection doesn't transfer (43/43 → 70/104).
 
 ## Not yet specified
 
@@ -48,7 +49,10 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   without an Answer, refs not using canonical paths. Whether each costs real points
   is for the failure analysis to confirm; then they become fix proposals in the spec.
 - **Generalisation check.** How we gain confidence a change helps PROD when PROD
-  gives no feedback (e.g. held-out DEV tasks, seeded variation across trials).
+  gives no feedback. PROD has 104 tasks to DEV's 43, and DEV-perfect agents have
+  dropped to ~67% on PROD; candidate approaches are held-out DEV tasks, seeded trial
+  variation, and perturbed copies of DEV tasks. Likely folds into When is a change a
+  real improvement? once its baseline input exists.
 
 ## Out of scope
 
