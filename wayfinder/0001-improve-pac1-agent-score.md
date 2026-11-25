@@ -18,6 +18,10 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - Skills: `grilling` + `domain-modeling` for grilling tickets, `research` for research tickets.
 - **Optimise for PROD, not DEV.** A change is accepted only if it explains a failure
   class across tasks; no rules keyed to a specific DEV task or its task hint.
+- **Differ from published solutions where possible.** Published agents are evidence
+  of what works and a bar to beat, not a template. Each proposal in the spec says how
+  it differs from the published approach; adopting a published technique as-is
+  needs an explicit reason (e.g. table stakes to score at all).
 - **Models:** OpenAI only. Main model is `gpt-6-luna` or `gpt-6.1-terra`.
 - **Budget:** $30 of model spend for data gathering and analysis; ask the user
   before every full run.
