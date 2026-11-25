@@ -44,6 +44,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - Charting decision (user): target ≥80% on PROD at lowest cost, `gpt-6-luna` in a tight harness, `gpt-6.1-terra` only as reference. Grounded in How do the best public PAC1 agents work? (gpt-5.4-mini 82%, Qwen-27B 70/104 with tight harnesses).
 - [How do the best public PAC1 agents work?](0004-best-public-pac1-agents.md): blind winners scored 87–92 on the PROD Hall of Fame with code-enforced verification and runtime-tracked refs; wrapping Codex CLI with hand-tuned DEV rules is the crowded path; DEV perfection doesn't transfer (43/43 → 70/104).
 - [Record every run](0002-record-every-run.md): runs are recorded under `runs/`; luna t01 costs ~$0.005 (full run ~$0.25), luna's replies run away on ~12% of calls, and BitGN's server logs aren't exposed.
+- [What can Pydantic AI do for our agent harness?](0010-pydantic-ai-capabilities.md): its hooks, deps, output validators and batched calls fit the tight harness; risks are release churn, Responses API needed for native tools on luna, and defaults that end trials.
 
 ## Not yet specified
 
