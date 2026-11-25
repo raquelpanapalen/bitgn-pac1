@@ -1,0 +1,50 @@
+---
+id: 1
+title: Improve the PAC1 agent score
+labels: wayfinder:map
+status: open
+---
+
+## Destination
+
+A ranked **improvement spec** for the agent: each proposed change is tied to a
+failure class measured in DEV traces, with expected gain and cost, aimed at
+generalising to the hidden PROD set. Ready to slice into implementation tickets.
+
+## Notes
+
+- Domain: BitGN PAC1 benchmark. Vocabulary lives in [GLOSSARY.md](../GLOSSARY.md);
+  challenge rules summarised in the [DEV task inventory](assets/dev-task-inventory.md).
+- Skills: `grilling` + `domain-modeling` for grilling tickets, `research` for research tickets.
+- **Optimise for PROD, not DEV.** A change is accepted only if it explains a failure
+  class across tasks; no rules keyed to a specific DEV task or its task hint.
+- **Models:** OpenAI only. Main model is `gpt-6-luna` or `gpt-6.1-terra`.
+- **Budget:** $30 of model spend for data gathering and analysis; ask the user
+  before every full run.
+- **Groundwork exception:** this map may execute two task tickets (run recording,
+  baseline runs) because the analysis needs their data. Everything else is decisions.
+- Tracker: local markdown, see [README](README.md). Frontier: `uv run python wayfinder/frontier.py`.
+
+## Decisions so far
+
+<!-- one line per closed ticket -->
+
+## Not yet specified
+
+- **Fixes per failure class.** Once the failure analysis ranks the classes, each big
+  class becomes a design question (e.g. how the agent treats untrusted inbox content,
+  how it chooses an outcome, how it limits side effects, how it cites references).
+  Likely mix of prompt, control-loop and tool-handling changes.
+- **Context and step budget.** Whether long trials degrade because the whole log is
+  resent each step; depends on what traces show about trial length and token use.
+- **Using server-side trial logs.** `GetTrial` returns BitGN's own event log and
+  score detail; whether that changes how we analyse or debug depends on what the
+  environment research finds.
+- **Generalisation check.** How we gain confidence a change helps PROD when PROD
+  gives no feedback (e.g. held-out DEV tasks, seeded variation across trials).
+
+## Out of scope
+
+- Non-OpenAI models (user decision).
+- Human-in-the-loop during a run (forbidden by the rules).
+- Implementing the improvements: that starts after the spec, from its tickets.
