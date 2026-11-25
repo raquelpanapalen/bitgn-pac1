@@ -1,6 +1,7 @@
 """BitGN control plane: start a run, play each trial, submit, report scores."""
 
 import textwrap
+import traceback
 
 from bitgn.harness_connect import HarnessServiceClientSync
 from bitgn.harness_pb2 import (
@@ -8,36 +9,67 @@ from bitgn.harness_pb2 import (
     EndTrialRequest,
     EvalPolicy,
     GetBenchmarkRequest,
+    GetRunRequest,
+    GetTrialRequest,
     StartRunRequest,
     StartTrialRequest,
     StatusRequest,
     SubmitRunRequest,
 )
+from connectrpc.errors import ConnectError
+from google.protobuf.json_format import MessageToDict
 
 from pac1 import term
 from pac1.agent import run_agent
+from pac1.agent.loop import system_prompt
 from pac1.config import Settings
+from pac1.recorder import RunRecorder
 
 RUN_NAME = "SGR NextStep Sample"
 
 
-def _print_results(result) -> None:
+def _print_results(result, played: set[str]) -> None:
     if not result.score_available:
         print(f"\n{term.RED}Score is not available. Results are sealed and will be revealed later{term.CLR}\n")
         return
 
-    print(f"FINAL SCORE: {result.score:0.2f}")
-    incomplete = 0
+    if played and len(played) < len(result.trials):
+        print(f"FINAL SCORE: {result.score:0.2f} (filtered run: only {len(played)} of "
+              f"{len(result.trials)} trials played, so this total is not meaningful)")
+    else:
+        print(f"FINAL SCORE: {result.score:0.2f}")
     for t in result.trials:
-        if t.state != TRIAL_STATE_DONE:
-            incomplete += 1  # filtered-out tasks
+        if t.task_id not in played:
             continue
         style = term.GREEN if t.score == 1 else term.RED
         explain = "\n" + textwrap.indent("\n".join(t.score_detail), "  ") + "\n"
         print(f"- {t.task_id}: {style}Score: {t.score:0.2f}{term.CLR}{explain}".strip("\n "))
 
-    if incomplete:
-        print(f"{term.RED}incomplete trials: {incomplete}{term.CLR}")
+
+def _trials_to_play(client, run, task_filter: list[str]) -> list[tuple[str, str | None]]:
+    """(trial_id, task_id) pairs to play. Uses GetRun so filtered-out trials are never started."""
+    if not task_filter:
+        return [(tid, None) for tid in run.trial_ids]
+    heads = client.get_run(GetRunRequest(run_id=run.run_id)).trials
+    if heads and all(h.task_id for h in heads):
+        return [(h.trial_id, h.task_id) for h in heads if h.task_id in task_filter]
+    # Task ids unknown until a trial starts: fall back to starting each trial.
+    return [(tid, None) for tid in run.trial_ids]
+
+
+def _fetch_server_trial(client, trial_id: str) -> dict:
+    """GetTrial with all log pages merged."""
+    pages, cursor = [], 0
+    while True:
+        resp = client.get_trial(GetTrialRequest(trial_id=trial_id, cursor=cursor))
+        pages.append(resp)
+        if not resp.next_cursor or resp.next_cursor == cursor:
+            break
+        cursor = resp.next_cursor
+    first = MessageToDict(pages[-1], preserving_proto_field_name=True)
+    first["logs"] = [MessageToDict(l, preserving_proto_field_name=True) for p in pages for l in p.logs]
+    first.pop("next_cursor", None)
+    return first
 
 
 def run_benchmark(settings: Settings, task_filter: list[str]) -> None:
@@ -55,22 +87,49 @@ def run_benchmark(settings: Settings, task_filter: list[str]) -> None:
         benchmark_id=settings.benchmark_id,
         api_key=settings.bitgn_api_key,
     ))
+    rec = RunRecorder(run.run_id, settings.benchmark_id, settings.model_id,
+                      system_prompt(settings.hint), task_filter)
+    print(f"run_id={run.run_id} recording to {rec.dir}")
 
+    played: dict[str, str] = {}  # task_id -> trial_id
+    server_views: dict[str, dict] = {}
     try:
-        for trial_id in run.trial_ids:
+        for trial_id, known_task in _trials_to_play(client, run, task_filter):
+            if known_task is None and task_filter and len(played) == len(task_filter):
+                break
             t = client.start_trial(StartTrialRequest(trial_id=trial_id))
             if task_filter and t.task_id not in task_filter:
-                continue
+                continue  # fallback path only: trial was started to learn its task id
 
             print(f"{'=' * 30} Starting task: {t.task_id} {'=' * 30}")
             print(f"{term.BLUE}{t.instruction}{term.CLR}\n{'-' * 80}")
+            trial = rec.trial(t.task_id, t.trial_id, t.instruction)
+            played[t.task_id] = t.trial_id
 
             try:
-                run_agent(settings.model_id, t.harness_url, t.instruction, settings.hint)
+                run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint)
             except Exception as exc:
                 print(exc)
+                trial.finish("exception", error=repr(exc), traceback=traceback.format_exc())
 
-            client.end_trial(EndTrialRequest(trial_id=t.trial_id))
+            end = client.end_trial(EndTrialRequest(trial_id=t.trial_id))
+            trial.event("end_trial", response=end)
+            try:  # server logs may only be readable before the run is submitted
+                server_views[t.task_id] = {"after_end_trial": _fetch_server_trial(client, t.trial_id)}
+            except ConnectError as exc:
+                server_views[t.task_id] = {"after_end_trial_error": f"{exc.code}: {exc.message}"}
+            rec.write_summary()
     finally:
         print(f"\n{term.GREEN}>>>> Submitting run... <<<<{term.CLR}")
-        _print_results(client.submit_run(SubmitRunRequest(run_id=run.run_id, force=True)))
+        result = client.submit_run(SubmitRunRequest(run_id=run.run_id, force=True))
+        rec.write_summary(result)
+        for task_id, trial_id in played.items():
+            view = server_views.setdefault(task_id, {})
+            try:
+                view["after_submit"] = _fetch_server_trial(client, trial_id)
+            except ConnectError as exc:
+                view["after_submit_error"] = f"{exc.code}: {exc.message}"
+            rec.save_server_trial(task_id, view)
+        _print_results(result, set(played))
+        cost = sum(t["cost_usd"] for t in rec.trials.values())
+        print(f"cost ${cost:.4f}  ->  {rec.dir}")
