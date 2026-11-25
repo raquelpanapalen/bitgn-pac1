@@ -129,7 +129,7 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
 
     try:
         to_play = _trials_to_play(client, run, task_filter)
-        if verbose or any(task is None for _, task in to_play):
+        if verbose or (task_filter and any(task is None for _, task in to_play)):
             for trial_id, known_task in to_play:
                 if known_task is None and task_filter and len(played) == len(task_filter):
                     break
