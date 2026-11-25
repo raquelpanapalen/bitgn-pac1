@@ -7,7 +7,8 @@ status: open
 
 ## Destination
 
-A ranked **improvement spec** for the agent: each proposed change is tied to a
+A ranked **improvement spec** for a `gpt-6-luna` agent with a tight harness, aiming
+for at least 80% on PROD at the lowest cost: each proposed change is tied to a
 failure class measured in DEV traces, with expected gain and cost, aimed at
 generalising to the hidden PROD set. Ready to slice into implementation tickets.
 
@@ -22,7 +23,13 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   of what works and a bar to beat, not a template. Each proposal in the spec says how
   it differs from the published approach; adopting a published technique as-is
   needs an explicit reason (e.g. table stakes to score at all).
-- **Models:** OpenAI only. Main model is `gpt-6-luna` or `gpt-6.1-terra`.
+- **Target: at least 80% on PROD at the lowest cost that reaches it.** Every
+  proposal in the spec is judged by its contribution to that target and its cost.
+- **Tight harness, cheap model.** The code does the work, the model only
+  interprets: anything checkable (schemas, dates, counts, refs, sender matching,
+  diff scope) is done in code, leaving the model the judgement calls.
+- **Models:** OpenAI only. The agent model is `gpt-6-luna`; `gpt-6.1-terra` is the
+  reference to measure the harness against, not a candidate.
 - **Budget:** $30 of model spend for data gathering and analysis; ask the user
   before every full run.
 - **Groundwork exception:** this map may execute two task tickets (run recording,
@@ -34,6 +41,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 <!-- one line per closed ticket -->
 
 - [What can the benchmark environment do that the sample ignores?](0003-unused-environment-capabilities.md): grading is on calls/outcome/refs/side effects; sample silently caps search at 20, can finish without an Answer, never reads GetTrial, and has no free single-task mode.
+- Charting decision (user): target ≥80% on PROD at lowest cost, `gpt-6-luna` in a tight harness, `gpt-6.1-terra` only as reference. Grounded in How do the best public PAC1 agents work? (gpt-5.4-mini 82%, Qwen-27B 70/104 with tight harnesses).
 - [How do the best public PAC1 agents work?](0004-best-public-pac1-agents.md): blind winners scored 87–92 on the PROD Hall of Fame with code-enforced verification and runtime-tracked refs; wrapping Codex CLI with hand-tuned DEV rules is the crowded path; DEV perfection doesn't transfer (43/43 → 70/104).
 
 ## Not yet specified

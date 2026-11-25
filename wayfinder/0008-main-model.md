@@ -1,6 +1,6 @@
 ---
 id: 8
-title: luna or terra as the main model?
+title: Where does gpt-6-luna fall short of terra, and can the harness close it?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [5, 6]
@@ -10,6 +10,8 @@ status: open
 
 ## Question
 
-Should the main model be `gpt-6-luna` or `gpt-6.1-terra` (or a mix, e.g. cheap model with a stronger one for hard steps)?
-
-- Weigh baseline scores, which failure classes each model suffers from, cost per run, and speed.
+The agent model is `gpt-6-luna` (user decision); `gpt-6.1-terra` is the reference.
+On the baseline, which failure classes does luna suffer from that terra doesn't,
+and for each one: can the harness close the gap in code, or does it need model
+judgement luna lacks? If any gap can't be closed, is a narrow escalation to a
+stronger model for that step worth its cost against the ≥80% PROD target?
