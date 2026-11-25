@@ -33,6 +33,8 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 
 <!-- one line per closed ticket -->
 
+- [What can the benchmark environment do that the sample ignores?](0003-unused-environment-capabilities.md): grading is on calls/outcome/refs/side effects; sample silently caps search at 20, can finish without an Answer, never reads GetTrial, and has no free single-task mode.
+
 ## Not yet specified
 
 - **Fixes per failure class.** Once the failure analysis ranks the classes, each big
@@ -41,9 +43,10 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   Likely mix of prompt, control-loop and tool-handling changes.
 - **Context and step budget.** Whether long trials degrade because the whole log is
   resent each step; depends on what traces show about trial length and token use.
-- **Using server-side trial logs.** `GetTrial` returns BitGN's own event log and
-  score detail; whether that changes how we analyse or debug depends on what the
-  environment research finds.
+- **Harness correctness gaps.** The environment research found likely point leaks
+  outside the agent's reasoning: silent 20-result cap on search/find, trials ending
+  without an Answer, refs not using canonical paths. Whether each costs real points
+  is for the failure analysis to confirm; then they become fix proposals in the spec.
 - **Generalisation check.** How we gain confidence a change helps PROD when PROD
   gives no feedback (e.g. held-out DEV tasks, seeded variation across trials).
 
