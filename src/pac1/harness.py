@@ -1,7 +1,9 @@
 """BitGN control plane: start a run, play each trial, submit, report scores."""
 
 import textwrap
+import threading
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 
 from bitgn.harness_connect import HarnessServiceClientSync
 from bitgn.harness_pb2 import (
@@ -72,7 +74,7 @@ def _fetch_server_trial(client, trial_id: str) -> dict:
     return first
 
 
-def run_benchmark(settings: Settings, task_filter: list[str]) -> None:
+def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> None:
     client = HarnessServiceClientSync(settings.bitgn_url)
 
     print("Connecting to BitGN", client.status(StatusRequest()))
@@ -92,39 +94,56 @@ def run_benchmark(settings: Settings, task_filter: list[str]) -> None:
     print(f"run_id={run.run_id} recording to {rec.dir}")
 
     played: dict[str, str] = {}  # task_id -> trial_id
-    server_views: dict[str, dict] = {}
-    try:
-        for trial_id, known_task in _trials_to_play(client, run, task_filter):
-            if known_task is None and task_filter and len(played) == len(task_filter):
-                break
-            t = client.start_trial(StartTrialRequest(trial_id=trial_id))
-            if task_filter and t.task_id not in task_filter:
-                continue  # fallback path only: trial was started to learn its task id
+    lock = threading.Lock()
+    verbose = jobs <= 1
 
+    def play(trial_id: str) -> None:
+        # One BitGN client per thread; connect clients are not documented as thread-safe.
+        bitgn = client if verbose else HarnessServiceClientSync(settings.bitgn_url)
+        t = bitgn.start_trial(StartTrialRequest(trial_id=trial_id))
+        if task_filter and t.task_id not in task_filter:
+            return  # fallback path only: trial was started to learn its task id
+        if verbose:
             print(f"{'=' * 30} Starting task: {t.task_id} {'=' * 30}")
             print(f"{term.BLUE}{t.instruction}{term.CLR}\n{'-' * 80}")
-            trial = rec.trial(t.task_id, t.trial_id, t.instruction)
+        trial = rec.trial(t.task_id, t.trial_id, t.instruction)
+        with lock:
             played[t.task_id] = t.trial_id
 
-            try:
-                run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint)
-            except Exception as exc:
+        try:
+            run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint, verbose=verbose)
+        except Exception as exc:
+            if verbose:
                 print(exc)
-                trial.finish("exception", error=repr(exc), traceback=traceback.format_exc())
+            trial.finish("exception", error=repr(exc), traceback=traceback.format_exc())
 
-            end = client.end_trial(EndTrialRequest(trial_id=t.trial_id))
-            trial.event("end_trial", response=end)
-            try:  # server logs may only be readable before the run is submitted
-                server_views[t.task_id] = {"after_end_trial": _fetch_server_trial(client, t.trial_id)}
-            except ConnectError as exc:
-                server_views[t.task_id] = {"after_end_trial_error": f"{exc.code}: {exc.message}"}
-            rec.write_summary()
+        end = bitgn.end_trial(EndTrialRequest(trial_id=t.trial_id))
+        trial.event("end_trial", response=end)
+        rec.write_summary()
+        if not verbose:
+            s = trial.stats
+            with lock:
+                n = len(rec.trials)
+            print(f"[{n}] {t.task_id}: {s['end_reason']} {s['outcome'] or '-'} "
+                  f"steps={s['steps']} {s.get('duration_sec', 0):.0f}s ${s['cost_usd']:.4f}", flush=True)
+
+    try:
+        to_play = _trials_to_play(client, run, task_filter)
+        if verbose or any(task is None for _, task in to_play):
+            for trial_id, known_task in to_play:
+                if known_task is None and task_filter and len(played) == len(task_filter):
+                    break
+                play(trial_id)
+        else:
+            with ThreadPoolExecutor(max_workers=jobs) as pool:
+                for fut in [pool.submit(play, tid) for tid, _ in to_play]:
+                    fut.result()
     finally:
         print(f"\n{term.GREEN}>>>> Submitting run... <<<<{term.CLR}")
         result = client.submit_run(SubmitRunRequest(run_id=run.run_id, force=True))
         rec.write_summary(result)
         for task_id, trial_id in played.items():
-            view = server_views.setdefault(task_id, {})
+            view = {}
             try:
                 view["after_submit"] = _fetch_server_trial(client, trial_id)
             except ConnectError as exc:

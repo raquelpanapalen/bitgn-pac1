@@ -25,18 +25,20 @@ def system_prompt(hint: str = "") -> str:
     return f"\n{prompts.load('system.md')}{hint}\n"
 
 
-def _print_completion(done: ReportTaskCompletion) -> None:
+def _print_completion(done: ReportTaskCompletion, say=print) -> None:
     status = term.GREEN if done.outcome == "OUTCOME_OK" else term.YELLOW
-    print(f"{status}agent {done.outcome}{term.CLR}. Summary:")
+    say(f"{status}agent {done.outcome}{term.CLR}. Summary:")
     for item in done.completed_steps_laconic:
-        print(f"- {item}")
-    print(f"\n{term.BLUE}AGENT SUMMARY: {done.message}{term.CLR}")
+        say(f"- {item}")
+    say(f"\n{term.BLUE}AGENT SUMMARY: {done.message}{term.CLR}")
     for ref in done.grounding_refs:
-        print(f"- {term.BLUE}{ref}{term.CLR}")
+        say(f"- {term.BLUE}{ref}{term.CLR}")
 
 
-def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, hint: str = "") -> None:
+def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, hint: str = "",
+              verbose: bool = True) -> None:
     """Play one trial. Always calls rec.finish() unless an exception escapes."""
+    say = print if verbose else (lambda *a, **k: None)
     llm = LLM(model)
     vm = PcmRuntimeClientSync(harness_url)
     system = system_prompt(hint)
@@ -45,7 +47,7 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
 
     for cmd in GROUNDING:
         formatted = format_result(cmd, dispatch(vm, cmd))
-        print(f"{term.GREEN}AUTO{term.CLR}: {formatted}")
+        say(f"{term.GREEN}AUTO{term.CLR}: {formatted}")
         rec.event("grounding", command=cmd, output=formatted)
         log.append({"role": "user", "content": formatted})
 
@@ -53,14 +55,14 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
 
     for i in range(MAX_STEPS):
         step = f"step_{i + 1}"
-        print(f"Next {step}... ", end="")
+        say(f"Next {step}... ", end="")
 
         try:
             reply = llm.next_step(log)
         except StepParseError as exc:
             rec.add_attempts(exc.reply.attempts)
             rec.event("step", step=i + 1, attempts=exc.reply.attempts, next_step=None)
-            print(f"{term.RED}{exc}{term.CLR}")
+            say(f"{term.RED}{exc}{term.CLR}")
             rec.finish("parse_failure", error=str(exc))
             return
 
@@ -68,7 +70,7 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
         rec.stats["steps"] += 1
         job = reply.step
         elapsed_ms = sum(a.elapsed_ms for a in reply.attempts)
-        print(job.plan_remaining_steps_brief[0], f"({elapsed_ms} ms)\n  {job.function}")
+        say(job.plan_remaining_steps_brief[0], f"({elapsed_ms} ms)\n  {job.function}")
 
         log.append({
             "role": "assistant",
@@ -86,18 +88,18 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
         tool_error = None
         try:
             txt = format_result(job.function, dispatch(vm, job.function))
-            print(f"{term.GREEN}OUT{term.CLR}: {txt}")
+            say(f"{term.GREEN}OUT{term.CLR}: {txt}")
         except ConnectError as exc:
             txt = str(exc.message)
             tool_error = f"{exc.code}: {exc.message}"
             rec.stats["tool_errors"] += 1
-            print(f"{term.RED}ERR {tool_error}{term.CLR}")
+            say(f"{term.RED}ERR {tool_error}{term.CLR}")
 
         rec.event("step", step=i + 1, attempts=reply.attempts, next_step=job,
                   tool=job.function.tool, tool_output=txt, tool_error=tool_error)
 
         if isinstance(job.function, ReportTaskCompletion):
-            _print_completion(job.function)
+            _print_completion(job.function, say)
             rec.stats["outcome"] = job.function.outcome
             if tool_error is None:
                 rec.stats["answered"] = True

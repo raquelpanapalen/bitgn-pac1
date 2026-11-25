@@ -11,6 +11,7 @@ import dataclasses
 import hashlib
 import json
 import subprocess
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -88,7 +89,8 @@ class TrialRecorder:
         self.stats["end_reason"] = end_reason
         self.stats["duration_sec"] = round(time.time() - self.started, 2)
         self.event("trial_end", end_reason=end_reason, stats=self.stats, **data)
-        self.run.trials[self.task_id] = self.stats
+        with self.run._lock:
+            self.run.trials[self.task_id] = self.stats
 
 
 class RunRecorder:
@@ -97,6 +99,7 @@ class RunRecorder:
         self.dir = RUNS_DIR / f"{stamp}__{run_id}"
         (self.dir / "trials").mkdir(parents=True, exist_ok=True)
         self.trials: dict[str, dict] = {}
+        self._lock = threading.Lock()
         self.meta = {
             "run_id": run_id,
             "benchmark_id": benchmark_id,
@@ -117,6 +120,10 @@ class RunRecorder:
         )
 
     def write_summary(self, result=None) -> None:
+        with self._lock:
+            self._write_summary(result)
+
+    def _write_summary(self, result=None) -> None:
         summary = {**self.meta, "updated": _now(), "trials": self.trials}
         if self.trials:
             summary["totals"] = {

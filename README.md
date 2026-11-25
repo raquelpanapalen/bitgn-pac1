@@ -24,6 +24,7 @@ MODEL_ID=gpt-4.1-2025-04-14   # optional
 uv run pac1 run t01            # one task (smoke test)
 uv run pac1 run                # all tasks on dev
 uv run pac1 run --model gpt-X  # override the model
+uv run pac1 run -j 8            # 8 trials in parallel (one line per trial)
 uv run pac1 run --prod         # blind PROD run
 make test                      # offline tests
 ```
