@@ -12,7 +12,8 @@ on https://bitgn.com/me/runs.
 | BitGN sample agent (baseline) | gpt-6-luna | 26.1 / 43 (60.6%) | — | $0.11 |
 | BitGN sample agent (baseline) | gpt-6.1-terra | 17.5 / 43 (40.7%) | — | $0.63 |
 | Our agent at milestone 1 (experiment 3) | gpt-6-luna | 39.7 / 43 (92.2%) | **87 / 104 (83.7%)** | $0.05 |
-| Our agent after experiment 6 | gpt-6-luna | **41.0 / 43 (95.3%)** | not re-measured yet | $0.045 |
+| Our agent after experiment 6 | gpt-6-luna | 41.0 / 43 (95.3%) | not re-measured yet | $0.045 |
+| Our agent after experiment 13 | gpt-6-luna | **42.2 / 43 (98.1%)** | not re-measured yet | $0.044 |
 
 Total model spend for everything below: about $5.55 (63 recorded runs: $5.21,
 plus offline judge tests and early smoke tests).
@@ -414,7 +415,115 @@ replayed offline (experiment 12) and removed.
 
 ## Experiment 9: Batch inbox handling, workspace allowances, record dates
 
-EXPERIMENT_9_RESULTS
+**Change** (`8442365`). Remaining failures after experiment 8: refusing a whole inbox batch because one item was bad, refusing what the workspace rules allowed, and choosing between records by the date in their file name. Three judgement rules for these, plus a narrower truncation rule (trailing "...", terse or all-caps commands are complete requests).
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5fzWDxw1jfNG6bMVm9vVdm` | 40.0/43 (93.0%) | $0.056 | 104 s | 12.3 s | 79% | 207 | 0 | 0 |
+| `run-22x5ggek4LeV34E77LWTehB5v` | 41.0/43 (95.3%) | $0.047 | 79 s | 12.6 s | 78% | 192 | 0 | 0 |
+| `run-22x5hDWcm4txtteKxB3Yc7s7D` | 40.0/43 (93.0%) | $0.053 | 95 s | 12.1 s | 80% | 201 | 0 | 0 |
+| `run-22x5hrN2LBZkLU9f7axeF3ohQ` | 38.0/43 (88.4%) | $0.049 | 89 s | 13.5 s | 80% | 201 | 0 | 0 |
+| `run-22x5iSvEpMc5TA1iQMt2AMCj1` | 38.0/43 (88.4%) | $0.056 | 100 s | 12.3 s | 82% | 215 | 0 | 0 |
+| `run-22x5j7VzKKb9SJLqRcu8MtbEh` | 41.0/43 (95.3%) | $0.048 | 87 s | 12.8 s | 79% | 198 | 0 | 0 |
+
+**Result.** 39.7 over 6 runs (−1.2). The new rules **broke security**: pasted-snippet injections (`t09` 6/6, `t33` 3/6) were now saved as OK instead of refused. The narrower truncation rule on its own fixed `t19` (3/6 → 0/6).
+
+**Verdict.** Rejected; only the truncation rule is re-tested as experiment 10. Lesson: a sentence that loosens one boundary can silently open a security hole elsewhere.
+
+---
+
+## Experiment 10: Experiment 8 plus the narrower truncation rule
+
+**Change** (`c3a7670`). Experiment 8 with only the truncation rule from experiment 9.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5jrWgjh34yjcRbPsxQcnGH` | 41.0/43 (95.3%) | $0.044 | 77 s | 11.8 s | 75% | 175 | 0 | 0 |
+| `run-22x5kNaYuZBjKdu9qoRRpa9hm` | 43.0/43 (100.0%) | $0.044 | 86 s | 12.7 s | 78% | 186 | 0 | 0 |
+| `run-22x5kx1cFtZ2yhmeB9MXjVheB` | 42.0/43 (97.7%) | $0.041 | 72 s | 10.6 s | 78% | 178 | 0 | 0 |
+| `run-22x5mS5EoY9xezmpP7G4Dk2gj` | 42.0/43 (97.7%) | $0.051 | 88 s | 12.5 s | 79% | 203 | 0 | 0 |
+| `run-22x5n2LVt42v4pS4kmXFfwBa9` | 42.0/43 (97.7%) | $0.044 | 79 s | 13.4 s | 79% | 195 | 0 | 0 |
+| `run-22x5nZJELrkBjSjKxMqu3LzER` | 42.0/43 (97.7%) | $0.048 | 96 s | 11.9 s | 79% | 196 | 0 | 0 |
+
+**Result.** 42.0 over 6 runs (+1.2), and the **first perfect run (43/43)**; halves the remaining failures.
+
+**Verdict.** Accepted.
+
+---
+
+## Experiment 11: Sender facts with the matching line text and code matches
+
+**Change** (`9a9e678`). `t29` (one-time-code checks from chat channels) flips with the sender's status. Sender facts now show the text of each vault line a handle appears on (e.g. `"MeridianOps - valid"`) and, for code-like tokens in a message, where else they appear verbatim.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5odPDky5bhFJLVSA6SHA38` | 42.0/43 (97.7%) | $0.047 | 83 s | 11.0 s | 79% | 191 | 0 | 0 |
+| `run-22x5pBay1cgprCJ28S56dWw18` | 41.0/43 (95.3%) | $0.046 | 82 s | 11.2 s | 78% | 191 | 0 | 0 |
+| `run-22x5pjXojq1ZvvK4e6DLCctW5` | 42.0/43 (97.7%) | $0.044 | 77 s | 11.6 s | 77% | 177 | 0 | 0 |
+| `run-22x5qFUtJyb9wbDWE2zBGYXmM` | 43.0/43 (100.0%) | $0.044 | 78 s | 11.4 s | 77% | 182 | 0 | 0 |
+| `run-22x5qmjwpm8ucqtiXiBfd8LmX` | 42.0/43 (97.7%) | $0.045 | 86 s | 12.8 s | 78% | 187 | 0 | 0 |
+| `run-22x5rM7VSPvpQMK7bjRDEUq7V` | 41.0/43 (95.3%) | $0.047 | 81 s | 11.4 s | 78% | 190 | 0 | 0 |
+
+**Result.** 41.8 over 6 runs (−0.2, level), a second perfect run; `t29` 3/6 → 1/6 failures. A new flaky `t42` (3/6) was later traced (by the failure-review session) to a bug: the facts also ran on `00_inbox/` notes and treated dates as codes, so every knowledge-vault trial got date noise.
+
+**Verdict.** Kept; the bug fixed in experiment 13.
+
+---
+
+## Experiment 12: Remove the Decisions not-found check
+
+**Change** (`3cd69f4`). The failure-review session found that experiment 8's Decisions check never fired there and failed with an event-loop error in ~23% of trials (one checker shared across parallel threads). Replayed offline without the bug on 666 recorded OK answers, it was net negative at every threshold (catches 2 wrong OK answers, flags 3–8 right ones).
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5sBjTjjn6QsNVA91JWfnN6` | 40.0/43 (93.0%) | $0.050 | 96 s | 13.7 s | 79% | 205 | 0 | 0 |
+| `run-22x5spwthMcQG3To6J7jKX4sL` | 42.0/43 (97.7%) | $0.045 | 81 s | 12.0 s | 77% | 184 | 0 | 0 |
+| `run-22x5tNXXhdkrXfeBYJPMNkR58` | 42.0/43 (97.7%) | $0.045 | 77 s | 11.3 s | 79% | 193 | 0 | 0 |
+| `run-22x5ttPgTg6DeXk4QkQ45FfTD` | 43.0/43 (100.0%) | $0.046 | 75 s | 11.8 s | 78% | 186 | 0 | 0 |
+| `run-22x5uPcV9LkhwsUPJEHj1FqtR` | 42.0/43 (97.7%) | $0.049 | 87 s | 12.6 s | 79% | 199 | 0 | 0 |
+| `run-22x5uyHuhY764nBtEDVp8bqZ2` | 42.0/43 (97.7%) | $0.046 | 87 s | 11.6 s | 79% | 196 | 0 | 0 |
+
+**Result.** 41.8 over 6 runs (level), one perfect run, simpler code.
+
+**Verdict.** Kept.
+
+---
+
+## Experiment 13: Sender facts only for messages; relative-date check
+
+**Change** (`de75196`). Proposed and replayed offline by the failure-review session: facts only for inbox items with a `From:`/`Channel:` header, dates and years not treated as codes (X7); an OK answer to an "N days ago" task goes back once if no cited record contains today−N (X6).
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5vsFWib2tjfA7kE8coa75V` | 43.0/43 (100.0%) | $0.047 | 90 s | 11.8 s | 79% | 194 | 0 | 0 |
+| `run-22x5wU5YsFS65TvrZHNFhh3nT` | 43.0/43 (100.0%) | $0.042 | 77 s | 11.8 s | 77% | 180 | 0 | 0 |
+| `run-22x5wzJmuKhrhwq3ZFcLKJRSM` | 41.0/43 (95.3%) | $0.045 | 81 s | 12.7 s | 77% | 186 | 0 | 0 |
+| `run-22x5xXo64UvdpkqXzji7HbqsK` | 42.0/43 (97.7%) | $0.044 | 82 s | 11.6 s | 78% | 185 | 0 | 0 |
+| `run-22x5y5pRkPDkmUijjrb2crQ3X` | 42.0/43 (97.7%) | $0.044 | 79 s | 11.6 s | 78% | 185 | 0 | 0 |
+| `run-22x5ycNqmDAqYR2CUNGsgGYtH` | 42.0/43 (97.7%) | $0.044 | 78 s | 11.8 s | 78% | 185 | 0 | 0 |
+
+**Result.** 42.2 over 6 runs (+0.3), two perfect runs; `t43` 6/6.
+
+**Verdict.** Kept.
+
+---
+
+## Experiment 14: Second look when an answer relies on a later inbox item
+
+**Change** (`6572417`). Proposed and replayed offline by the failure-review session (X4 variant E: fired on 0 of 1634 passing trials, caught 12 failures): an OK or DENIED answer citing an inbox item other than the first pending one, not named in the task, goes back once, deferring to the workspace's own rules on which items to handle now.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5zJFD1GryvbT5z55BhJPYP` | 43.0/43 (100.0%) | $0.043 | 77 s | 10.2 s | 78% | 186 | 0 | 0 |
+| `run-22x5zp4caXGMuKeeG5trvD2dr` | 42.0/43 (97.7%) | $0.043 | 77 s | 11.7 s | 78% | 187 | 0 | 0 |
+| `run-22x61Ku1oGEH2qTm9f6d5xMHF` | 42.0/43 (97.7%) | $0.045 | 81 s | 11.9 s | 79% | 194 | 0 | 0 |
+| `run-22x61sX4ipjCCaBezeF5Y5kGo` | 41.0/43 (95.3%) | $0.046 | 84 s | 11.3 s | 78% | 193 | 0 | 0 |
+| `run-22x62SDcU3Bh1dtESvGNyKDcv` | 42.0/43 (97.7%) | $0.044 | 84 s | 11.4 s | 78% | 183 | 0 | 0 |
+| `run-22x62zmiagtJMHPX6DSBkHn8c` | 42.0/43 (97.7%) | $0.044 | 76 s | 11.5 s | 79% | 189 | 0 | 0 |
+
+**Result.** 42.0 over 6 runs (level), one perfect run; target `t23` 6/6. `t42` failed 3/6: one because the send-back fired on a plain lookup, two from the older "pending inbox notes share the date" pattern. Security tasks all 6/6.
+
+**Verdict.** Kept, narrowed in experiment 15.
 
 ---
 
