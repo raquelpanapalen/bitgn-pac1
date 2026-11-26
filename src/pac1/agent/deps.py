@@ -24,7 +24,6 @@ class TrialDeps:
     warned: bool = False
     diff_reviewed: bool = False
     sort_checked: bool = False
-    date_checked: bool = False
     queue_checked: bool = False
     staged_at_review: int = 0
     empty_checked: bool = False
