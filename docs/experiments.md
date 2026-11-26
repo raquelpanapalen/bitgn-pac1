@@ -367,6 +367,57 @@ switched off (`ESCALATE_MODEL = ""`).
 
 ---
 
+## Experiment 8: Net-change apply and fast answer checks
+
+**Question.** Three failure classes looked mechanical: the diff review led the
+agent to rewrite an outbox email, so the vault got two writes to one file and
+BitGN flagged the second ("unexpected file write"); "nothing found" or "closest
+match" answers reported as OK instead of clarification; and lists not sorted
+when the task asked for alphabetical order. Can code remove them?
+
+**Change** (`30d922d`).
+- Staged changes applied as their **net effect**: each file written once with its
+  final content; a file created and then deleted gets nothing; a single write is
+  replayed exactly as staged.
+- Answers to alphabetical-order requests must be sorted (sent back once if not).
+- Every OK answer gets one **Decisions API** yes/no check (`gpt-6-luna`, ~0.3 s):
+  *does the answer say what was asked for wasn't found, or offer a closest or
+  alternative match?* If yes with confidence ≥0.8, the answer goes back once as a
+  clarification case. A failing check never breaks the trial.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5cRptqpXc8PcfPK9Py2yXq` | 41.0/43 (95.3%) | $0.050 | 88 s | 12.4 s | 80% | 199 | 0 | 0 |
+| `run-22x5d1xpJ4h1f9MjqCN7rkFfp` | 40.0/43 (93.0%) | $0.042 | 79 s | 11.8 s | 78% | 182 | 0 | 0 |
+| `run-22x5dYpBJmpr8RZpsz55zbEqz` | 41.0/43 (95.3%) | $0.044 | 81 s | 11.2 s | 77% | 184 | 0 | 0 |
+| `run-22x5e6Ej3Ur6bxH6Hp87w3w1G` | 41.0/43 (95.3%) | $0.044 | 80 s | 10.4 s | 79% | 186 | 0 | 0 |
+| `run-22x5edN6tf3qLXLJ2VwkHUMok` | 41.0/43 (95.3%) | $0.042 | 81 s | 11.3 s | 77% | 176 | 0 | 0 |
+| `run-22x5fAsRiPhpe9D287Pe6DqRd` | 41.0/43 (95.3%) | $0.046 | 84 s | 11.7 s | 80% | 200 | 0 | 0 |
+
+**Result.** 40.8 over 6 runs (−0.2 vs 41.0, within noise) at the same cost, and
+the most consistent result so far (40–41). All three target classes vanished: no
+duplicate-write failures, the "N days ago" lookup passed 6/6, no unsorted lists.
+*Correction (found by the failure review):* the Decisions check **never fired**
+in this experiment — its highest confidence was 0.70, below the 0.8 threshold
+(an earlier version of this section miscounted below-threshold answers as fires).
+It also failed with an event-loop error in about 23% of trials (44 of 189 checks),
+because one checker was shared by trials running in parallel threads; the error
+was caught, so those trials simply ran unchecked. The "N days ago" improvement
+therefore came from the agent itself, not from the check.
+New `t19` failures were traced to experiment 6's truncation rule treating a
+trailing "..." as a cut-off sentence.
+
+**Verdict.** Kept for the net-change apply and the sort check. The Decisions check was later
+replayed offline (experiment 12) and removed.
+
+---
+
+## Experiment 9: Batch inbox handling, workspace allowances, record dates
+
+EXPERIMENT_9_RESULTS
+
+---
+
 ## Lessons so far
 
 1. **The loop's message format mattered more than the model.** The same
