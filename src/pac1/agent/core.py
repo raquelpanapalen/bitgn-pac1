@@ -37,6 +37,7 @@ from pac1 import prompts, term  # noqa: E402
 from pac1.agent import schema as S  # noqa: E402
 from pac1.agent.formatting import format_result  # noqa: E402
 from pac1.agent.tools import OUTCOME_BY_NAME, dispatch  # noqa: E402
+from pac1.agent.facts import sender_facts  # noqa: E402
 from pac1.agent.vault import SHOW_MATCHES, Op, Vault, VaultError  # noqa: E402
 from pac1.pricing import cost_usd  # noqa: E402
 from pac1.recorder import TrialRecorder  # noqa: E402
@@ -380,6 +381,9 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
     agents_md = vault.read("AGENTS.md") if vault.exists("AGENTS.md") else "(no AGENTS.md)"
     grounding = [f"tree -L 2 /\n{render_tree(vault, '', 2)}", f"cat AGENTS.md\n{agents_md}",
                  f"context\n{json.dumps({'time': ctx_resp.time, 'today': today.isoformat(), 'weekday': today.strftime('%A')})}"]
+    facts = sender_facts(vault)
+    if facts:
+        grounding.append(facts)
     deps.read.add("AGENTS.md")
     rec.event("system_prompt", content=system_prompt(hint))
     rec.event("grounding", output="\n\n".join(grounding), files=len(vault.paths), complete=vault.complete)
