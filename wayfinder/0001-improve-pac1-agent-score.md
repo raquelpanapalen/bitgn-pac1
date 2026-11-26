@@ -25,6 +25,8 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   needs an explicit reason (e.g. table stakes to score at all).
 - **Target: at least 80% on PROD at the lowest cost that reaches it.** Every
   proposal in the spec is judged by its contribution to that target and its cost.
+- **Built on Pydantic AI, style b** (native tool calls, Responses API, pinned 2.74.0):
+  every check below lives in its hooks, deps and output validators.
 - **Tight harness, cheap model.** The code does the work, the model only
   interprets: anything checkable (schemas, dates, counts, refs, sender matching,
   diff scope) is done in code, leaving the model the judgement calls.
@@ -52,6 +54,8 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [When is a change a real improvement?](0007-real-improvement-test.md): 3 full luna DEV runs per change, gain = mean +2 tasks; PROD as held-out test at milestones only, terra only at milestones.
 - [Where are points lost?](0006-where-points-are-lost.md): 13 failure classes; ~10.6 of luna's 16.9 lost points/run are code-catchable, the top three (no answer, missing answer value, made-up ERR_INTERNAL) are worth up to ~7.7; terra's deficit is giving up with ERR_INTERNAL and not writing.
 - [What is our core strategy, and how does it differ from published agents?](0009-our-differentiating-strategy.md): luna proposes, code decides; attack order answer guarantee → answer shape → search → scope → outcome; no coding-agent wrapper, scanners, classifiers or multi-phase pipelines.
+- [Should the agent harness be built on Pydantic AI, and in which step style?](0011-pydantic-ai-prototype.md): yes, style b (native tools, Responses API), pinned 2.74.0; prototype scored 32.7/43 (≈76%) at $0.05/run vs baseline 26.1.
+- [How does every trial end with a deliberate answer?](0012-answer-guarantee.md): retry capped replies with lower reasoning effort, forced "report now" call, ERR_INTERNAL only after a real tool error, step-limit warning; keep the 4096 cap.
 
 ## Not yet specified
 
