@@ -1,0 +1,223 @@
+"""In-memory copy of the trial's vault: exact search, counting and staged changes.
+
+Reads come from the copy; changes are staged on it and only replayed to the real
+vault by `apply()`, after the final answer is accepted. The copy is rebuilt from
+the loaded snapshot plus the staged operations, so dropping one is exact.
+"""
+
+import difflib
+import fnmatch
+import re
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+
+from bitgn.vm.pcm_connect import PcmRuntimeClientSync
+from bitgn.vm.pcm_pb2 import ReadRequest, TreeRequest
+
+from pac1.agent import schema as S
+from pac1.agent.tools import dispatch
+
+MAX_PRELOAD_FILES = 500
+SHOW_MATCHES = 50
+
+
+def clean(path: str) -> str:
+    return path.strip().strip("/")
+
+
+class VaultError(Exception):
+    """A tool request the vault can't satisfy (missing file, bad pattern...)."""
+
+
+@dataclass
+class Op:
+    kind: str            # write | delete | mkdir | move
+    request: S.BaseModel
+    summary: str
+
+
+class Vault:
+    def __init__(self, vm: PcmRuntimeClientSync):
+        self.vm = vm
+        self.base: dict[str, str] = {}
+        self.base_dirs: set[str] = set()
+        self.complete = True
+        self.ops: list[Op] = []
+        self._load()
+        self._rebuild()
+
+    # --- loading ------------------------------------------------------------------
+
+    def _load(self) -> None:
+        root = self.vm.tree(TreeRequest(root="", level=0)).root
+        paths: list[str] = []
+
+        def walk(entry, prefix: str) -> None:
+            for child in entry.children:
+                p = f"{prefix}/{child.name}".strip("/")
+                if child.is_dir:
+                    self.base_dirs.add(p)
+                    walk(child, p)
+                else:
+                    paths.append(p)
+
+        walk(root, "")
+        self.complete = len(paths) <= MAX_PRELOAD_FILES
+        self._all_paths = set(paths)
+        if self.complete:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for p, content in zip(paths, pool.map(self._fetch, paths)):
+                    self.base[p] = content
+
+    def _fetch(self, path: str) -> str:
+        return self.vm.read(ReadRequest(path=path)).content
+
+    def _rebuild(self) -> None:
+        self.files = dict(self.base)
+        self.dirs = set(self.base_dirs)
+        self.paths = set(self._all_paths)
+        for op in self.ops:
+            self._apply_local(op)
+
+    # --- reading ------------------------------------------------------------------
+
+    def exists(self, path: str) -> bool:
+        p = clean(path)
+        return p in self.paths or p in self.dirs
+
+    def read(self, path: str) -> str:
+        p = clean(path)
+        if p not in self.paths:
+            raise VaultError(f"file not found: {path}")
+        if p not in self.files:  # lazy mode
+            self.base[p] = self._fetch(p)
+            self.files[p] = self.base[p]
+        return self.files[p]
+
+    def list(self, path: str) -> list[str]:
+        p = clean(path)
+        if p and p not in self.dirs:
+            raise VaultError(f"folder not found: {path}")
+        prefix = f"{p}/" if p else ""
+        names = set()
+        for item in self.paths | self.dirs:
+            if item.startswith(prefix) and item != p:
+                head = item[len(prefix):].split("/", 1)[0]
+                full = prefix + head
+                names.add(head + "/" if full in self.dirs else head)
+        return sorted(names)
+
+    def under(self, root: str) -> list[str]:
+        r = clean(root)
+        return sorted(p for p in self.paths if not r or p == r or p.startswith(r + "/"))
+
+    def find(self, pattern: str, root: str = "", kind: str = "all") -> list[str]:
+        pat = pattern.strip().lower()
+        pool = []
+        if kind in ("all", "files"):
+            pool += self.under(root)
+        if kind in ("all", "dirs"):
+            r = clean(root)
+            pool += sorted(d for d in self.dirs if not r or d.startswith(r + "/"))
+        glob = any(c in pat for c in "*?[")
+        return [p for p in pool
+                if (fnmatch.fnmatch(p.lower(), pat) or fnmatch.fnmatch(p.lower().rsplit("/", 1)[-1], pat))
+                or (not glob and pat in p.lower())]
+
+    def search(self, pattern: str, root: str = "", ignore_case: bool = False) -> list[tuple[str, int, str]]:
+        try:
+            rx = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
+        except re.error as exc:
+            raise VaultError(f"bad regex: {exc}") from exc
+        out = []
+        for p in self.under(root):
+            for i, line in enumerate(self.read(p).splitlines(), 1):
+                if rx.search(line):
+                    out.append((p, i, line))
+        return out
+
+    # --- staging ------------------------------------------------------------------
+
+    def stage(self, op: Op) -> None:
+        self._apply_local(op)
+        self.ops.append(op)
+
+    def unstage(self, index: int) -> Op:
+        if not 0 <= index < len(self.ops):
+            raise VaultError(f"no staged change #{index + 1}")
+        op = self.ops.pop(index)
+        self._rebuild()
+        return op
+
+    def _apply_local(self, op: Op) -> None:
+        r = op.request
+        if op.kind == "write":
+            p = clean(r.path)
+            old = self.files.get(p, "") if p in self.paths else ""
+            if r.start_line > 0:
+                lines = old.splitlines(keepends=True)
+                end = r.end_line if r.end_line > 0 else len(lines)
+                new = r.content if r.content.endswith("\n") or not r.content else r.content + "\n"
+                lines[r.start_line - 1:end] = [new]
+                content = "".join(lines)
+            else:
+                content = r.content
+            self.files[p] = content
+            self.paths.add(p)
+            self._add_parents(p)
+        elif op.kind == "delete":
+            p = clean(r.path)
+            self.paths.discard(p)
+            self.files.pop(p, None)
+        elif op.kind == "mkdir":
+            p = clean(r.path)
+            self.dirs.add(p)
+            self._add_parents(p)
+        elif op.kind == "move":
+            a, b = clean(r.from_name), clean(r.to_name)
+            if a in self.paths:
+                self.files[b] = self.files.pop(a, self.base.get(a, ""))
+                self.paths.discard(a)
+                self.paths.add(b)
+                self._add_parents(b)
+
+    def _add_parents(self, p: str) -> None:
+        parts = p.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            self.dirs.add("/".join(parts[:i]))
+
+    def diff(self) -> str:
+        if not self.ops:
+            return "(no staged changes)"
+        out = []
+        for i, op in enumerate(self.ops, 1):
+            out.append(f"#{i} {op.summary}")
+            if op.kind == "write":
+                p = clean(op.request.path)
+                before = self.base.get(p, "").splitlines()
+                after = self.files.get(p, "").splitlines()
+                d = list(difflib.unified_diff(before, after, lineterm="", n=1))[2:]
+                out.extend("    " + line for line in d[:40])
+                if len(d) > 40:
+                    out.append(f"    ... {len(d) - 40} more diff lines")
+        return "\n".join(out)
+
+    def apply(self) -> list[str]:
+        """Replay staged changes to the real vault, in order. Returns errors."""
+        errors = []
+        for op in self.ops:
+            try:
+                dispatch(self.vm, op.request)
+            except Exception as exc:  # keep going: report what failed
+                errors.append(f"{op.summary}: {exc}")
+        return errors
+
+    def changed_paths(self) -> set[str]:
+        out = set()
+        for op in self.ops:
+            r = op.request
+            if op.kind == "move":
+                out |= {clean(r.from_name), clean(r.to_name)}
+            else:
+                out.add(clean(r.path))
+        return out

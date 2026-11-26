@@ -6,3 +6,4 @@ Every agent change measured under the evaluation protocol (3 full luna DEV runs,
 |---|---|---|---|---|---|---|---|
 | 0 | 2026-11-25 | Baseline: BitGN sample loop | 26.0 / 26.6 / 25.6 | 26.1 | — | $0.11 | baseline |
 | P | 2026-11-26 | Prototype style b (Pydantic AI, native tools) | 32 / 33 / 33 | 32.7 | +6.6 | $0.05 | adopted |
+| 1 | 2026-11-26 | Agent rebuilt on Pydantic AI style b + answer guarantee + answer shape (code-built refs) | 35 / 31 / 34 | 33.3 | +0.6 vs P (+7.2 vs 0) | $0.05 | kept: neutral vs prototype, every trial answered; safety nets |
