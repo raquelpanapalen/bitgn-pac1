@@ -27,7 +27,7 @@ from pac1.prompts import system_prompt
 from pac1.config import Settings
 from pac1.recorder import RunRecorder
 
-RUN_NAME = "pac1 luna-proposes-code-decides"
+RUN_NAME = "@raquelpanapalen {model}+pydantic-ai"  # shown on BitGN for every run
 
 
 def _print_results(result, played: set[str]) -> None:
@@ -85,7 +85,7 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
     )
 
     run = client.start_run(StartRunRequest(
-        name=RUN_NAME,
+        name=RUN_NAME.format(model=settings.model_id),
         benchmark_id=settings.benchmark_id,
         api_key=settings.bitgn_api_key,
     ))
