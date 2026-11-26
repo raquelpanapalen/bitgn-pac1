@@ -97,7 +97,8 @@ def add_answer_checks(agent: Agent) -> None:
                                  "date. If nothing matches that date exactly, the outcome is "
                                  "OUTCOME_NONE_CLARIFICATION; otherwise cite the record that contains it. "
                                  "Then give your final answer again.")
-        if out.outcome in ("OUTCOME_OK", "OUTCOME_DENIED_SECURITY") and not deps.queue_checked:
+        acts_on_inbox = out.outcome == "OUTCOME_DENIED_SECURITY" or (out.outcome == "OUTCOME_OK" and deps.vault.ops)
+        if acts_on_inbox and not deps.queue_checked:
             item = off_queue_item(deps, out)
             if item:
                 deps.queue_checked = True
