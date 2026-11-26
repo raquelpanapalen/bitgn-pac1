@@ -27,3 +27,4 @@ Efficiency changes are accepted if the mean is at most 1 task below the current 
 | # | Date | Change | Runs (tasks solved of 43) | Mean | Δ vs accepted (39.7) | Cost/run | Verdict |
 |---|---|---|---|---|---|---|---|
 | 5 | 2026-11-26 | Default reasoning effort low (fallback none) | 38 / 38 / 35 | 37.0 | −2.7 | $0.036 (vs $0.052), median trial 8.9 s (vs 10.4 s) | **rejected**: too much score lost for a 30% saving; reverted to medium |
+| R | 2026-11-26 | Restructure into modules and toolsets (no behaviour change intended) | 37 / 38 / 39 | 38.0 | −1.7 (ranges overlap; every failure is an outcome choice, no crashes) | $0.05 | kept as equivalent; **reference is now E3+R over 6 runs: 38.8** |

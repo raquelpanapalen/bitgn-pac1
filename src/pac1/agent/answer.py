@@ -38,8 +38,8 @@ def add_answer_checks(agent: Agent) -> None:
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.diff_reviewed:
             deps.diff_reviewed = True
             raise ModelRetry("Before finishing, review every staged change against the task. The vault "
-                             "must end with exactly the changes the task requires, and only those. Drop any "
-                             "that is not required with unstage(change_number), fix any that is wrong, then "
+                             "must end with exactly the changes the task requires, and only those. Keep every "
+                             "change the task requires; drop only one it does not require, with unstage(change_number); fix any that is wrong, then "
                              "give your final answer again.\n\nSTAGED CHANGES:\n" + deps.vault.diff())
         return out
 
