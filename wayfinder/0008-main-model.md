@@ -4,7 +4,7 @@ title: Where does gpt-6-luna fall short of terra, and can the harness close it?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [5, 6]
-assignee:
+assignee: claude
 status: open
 ---
 

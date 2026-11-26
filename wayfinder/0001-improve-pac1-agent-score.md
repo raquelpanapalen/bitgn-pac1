@@ -59,6 +59,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [How is the final answer's value, format and references produced?](0013-answer-shape.md): refs = model refs ∪ files read/changed/hit, as bare paths; typed `answer` vs `summary`; read every record the answer depends on.
 - [How does the agent search and count without silently missing results?](0016-complete-search.md): in-memory vault copy (≤~500 files, else lazy) doubling as shadow vault; uncapped search with explicit truncation markers, `count`, path-substring `find`, runtime `date` tool.
 - [How does the harness keep side effects inside the task's scope?](0015-side-effect-scope.md): stage changes in the copy, apply only after an accepted OK answer; deletes need a verified quoted instruction; diff review step; cap 8192.
+- [How does the agent choose the outcome?](0014-outcome-decision.md): written outcome policy (denial only for untrusted content), not-found ⇒ clarification checked in code, sender facts in code, fresh-context outcome judge measured separately.
 
 ## Not yet specified
 
