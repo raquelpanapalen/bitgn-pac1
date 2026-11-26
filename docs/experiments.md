@@ -1,0 +1,402 @@
+# PAC1 agent: experiments and results
+
+Every change to the agent, what it was meant to fix, how it was measured, what
+came out and what we decided. Numbers are taken from the run records under
+`runs/` (gitignored); each run is listed by its BitGN run id so it can be found
+on https://bitgn.com/me/runs.
+
+## Headline
+
+| | Agent model | DEV (43 tasks) | PROD (104 tasks) | Cost per DEV run |
+|---|---|---|---|---|
+| BitGN sample agent (baseline) | gpt-6-luna | 26.1 / 43 (60.6%) | — | $0.11 |
+| BitGN sample agent (baseline) | gpt-6.1-terra | 17.5 / 43 (40.7%) | — | $0.63 |
+| Our agent at milestone 1 (experiment 3) | gpt-6-luna | 39.7 / 43 (92.2%) | **87 / 104 (83.7%)** | $0.05 |
+| Our agent after experiment 6 | gpt-6-luna | **41.0 / 43 (95.3%)** | not re-measured yet | $0.045 |
+
+Total model spend for everything below: about $5.95 (63 recorded runs ≈ $5.57,
+plus offline judge tests and early smoke tests).
+
+## How we measured
+
+- **Benchmarks.** DEV (`bitgn/pac1-dev`, 43 tasks) gives per-task feedback and is
+  where we iterate. PROD (`bitgn/pac1-prod`, 104 tasks) is the held-out test: we
+  run it only at milestones and read **only the total score**, never per-task
+  feedback, so it keeps measuring how the agent does on unseen tasks.
+- **Protocol** (decided in [When is a change a real improvement?](../wayfinder/0007-real-improvement-test.md)):
+  every change gets 3 full DEV runs on `gpt-6-luna`; it is a real gain when its
+  mean beats the current mean by ≥2 tasks. A smaller positive gain gets 3 more
+  runs and is decided on 6 vs 6. Always the full task set, never a subset.
+- **Variants of the rule, added as we went** (and stated before measuring):
+  - efficiency changes (cheaper/faster): accepted if the mean is at most 1 task
+    below the current one;
+  - near the ceiling (41/43), a change that adds cost must remove at least half
+    of the remaining failures (mean ≥ 42.0 over 6 runs).
+- **Run-to-run noise.** The same code varies by about ±1–2 tasks between runs
+  (baseline luna: 25.6–26.6; experiment 6: 40–42), and individual tasks flip,
+  which is why single runs are never used to decide.
+- **Generality rule.** Every change must be a general rule we could have written
+  without seeing a particular DEV task; nothing is keyed to a task id or its hint.
+- **Columns in the run tables.** *Solved* = BitGN score × tasks (partial credit
+  counts, e.g. 0.6). *Wall* = run start to submit with 8 trials in parallel
+  (`-j 8`) unless noted. *Median trial* = median trial duration. *Cache* = share
+  of prompt tokens served from OpenAI's prompt cache. *Calls* = model requests.
+  *ERR_INT* = trials ending in `OUTCOME_ERR_INTERNAL`. *No answer* = trials that
+  ended without an answer sent. *Commit* = code the run used.
+
+Table header used below:
+
+| Run id | Bench | Model | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer | Commit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+
+---
+
+## Experiment 0: Baseline (BitGN sample agent)
+
+**Question.** Where does the unmodified sample stand, and how noisy is it?
+
+**Setup.** The `pac1-py` sample from `bitgn/sample-agents`, restructured into a
+package with no behaviour change, plus run recording, a 4096-token reply cap with
+one retry, a 90 s request timeout and parallel trials. One structured `NextStep`
+per step via Chat Completions, 5-line system prompt.
+
+| Run id | Bench | Model | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer | Commit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `run-22wyZLGdrPJErpmo53G5qh8dT` | DEV | gpt-6-luna | 26.0/43 (60.5%) | $0.104 | 1680 s¹ | 27.2 s | 90% | 337 | 0 | 3 | `1ec9964` |
+| `run-22x4ZuV8aEmboJFMV6ZhwMVBZ` | DEV | gpt-6-luna | 26.6/43 (61.9%) | $0.120 | 293 s | 31.1 s | 90% | 381 | 3 | 3 | `84098d9` |
+| `run-22x4bpw7hidr5fsuYoepaXKdU` | DEV | gpt-6-luna | 25.6/43 (59.5%) | $0.104 | 255 s | 28.0 s | 91% | 367 | 1 | 4 | `84098d9` |
+| `run-22x4dWC6gFETaAgQhrAhEptkV` | DEV | gpt-6.1-terra | 17.0/43 (39.5%) | $0.663 | 401 s | 39.9 s | 82% | 174 | 22 | 1 | `84098d9` |
+| `run-22x4g8SbHctJ7biEorv8sHQyx` | DEV | gpt-6.1-terra | 18.0/43 (41.9%) | $0.598 | 322 s | 48.4 s | 83% | 162 | 23 | 0 | `84098d9` |
+
+¹ sequential (before `-j`).
+
+**Result.** luna 26.1/43 (60.6%), terra 17.5/43 (40.7%) at 5.5× the cost.
+
+**What we learned** (full analysis: [Where are points lost?](../wayfinder/0006-where-points-are-lost.md),
+branch `research/where-points-are-lost`). 103 failing trials sorted into 13
+failure classes; for luna the largest were: trial ends with no answer after the
+reasoning ate the output cap twice (3.3 tasks/run), answer value missing from
+the message (3.0), false security denial (2.3), premature clarification (1.7),
+made-up `OUTCOME_ERR_INTERNAL` (1.3), out-of-scope side effects (1.3). About
+10.6 of luna's 16.9 lost points per run looked catchable by code. Terra lost
+almost everything to giving up early with a made-up internal error (45 of its 51
+failures, zero tool errors) and almost never wrote files. Grading facts settled:
+refs must be bare workspace paths (`:line` suffix rejected, extra refs ignored),
+exact answers score 1.0 vs 0.6 for the right value inside prose, reads are not
+graded.
+
+**Verdict.** Baseline: 26.1.
+
+---
+
+## Prototype P: Pydantic AI, three step styles
+
+**Question.** Should the agent harness be built on Pydantic AI, and with which
+step style? ([ticket](../wayfinder/0011-pydantic-ai-prototype.md), throwaway
+branch `prototype/pydantic-ai`, code in `src/pac1/agent/proto_pydantic_ai.py`.)
+
+**Variants.**
+- **a**: the sample's one-NextStep-per-step loop, through Pydantic AI on the Chat API.
+- **b**: native tool calls on the Responses API, framework-run loop, several
+  actions per reply, typed final answer.
+- **b_checks**: b plus two code checks (no deleting unseen files; refs must be
+  files read or changed).
+
+| Run id | Variant | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|---|
+| `run-22x4m5tgeCLf8uqAYiV3ZQ4nC` | a | 31.0/43 (72.1%) | $0.090 | 153 s | 22.8 s | 90% | 503 | 0 | 1 |
+| `run-22x4oLnFV1hSski1oqLak3ZPb` | a | 29.0/43 (67.4%) | $0.114 | 191 s | 26.6 s | 92% | 613 | 0 | 4 |
+| `run-22x4qoJ7q7Rgjq98npVtpGVho` | a | 31.0/43 (72.1%) | $0.102 | 185 s | 24.4 s | 91% | 575 | 0 | 3 |
+| `run-22x4n6jLeWXfXqLQQmznr3CTR` | b | 32.0/43 (74.4%) | $0.051 | 97 s | 12.0 s | 70% | 196 | 0 | 0 |
+| `run-22x4pbpGSZ9snuU26qruvakzr` | b | 33.0/43 (76.7%) | $0.051 | 82 s | 13.3 s | 71% | 194 | 0 | 0 |
+| `run-22x4s2G6YnKC5W21NVJjmzouU` | b | 33.0/43 (76.7%) | $0.040 | 71 s | 9.7 s | 70% | 179 | 0 | 0 |
+| `run-22x4nkLXBj38YKHHXo1vYVCYG` | b_checks | 30.0/43 (69.8%) | $0.055 | 89 s | 12.3 s | 73% | 211 | 0 | 0 |
+| `run-22x4q9n7fkANcAECLFVRs9gEt` | b_checks | 32.0/43 (74.4%) | $0.051 | 97 s | 12.8 s | 71% | 195 | 0 | 0 |
+| `run-22x4sVwHoThufxAFsx1uucASh` | b_checks | 35.0/43 (81.4%) | $0.054 | 84 s | 11.8 s | 73% | 210 | 0 | 0 |
+
+**Result.** a 30.3 (+4.2), **b 32.7 (+6.6)**, b_checks 32.3. Style b is also half
+the cost and more than twice as fast (batched actions halve the model calls);
+its prompt-cache hit rate drops from ~90% to ~70% on the Responses API.
+No variant produced a made-up `ERR_INTERNAL`, which supports the hypothesis that
+the sample's history format (steps replayed as calls to undeclared tools) caused
+them. Each variant changes several things at once, so the gain is credited to
+the package.
+
+**Verdict.** Adopted: build on Pydantic AI 2.74.0, style b. b_checks' two simple
+checks showed no measurable gain yet.
+
+---
+
+## Experiment 1: Rebuild + answer guarantee + answer shape
+
+**Question.** Do the code-catchable fixes for "no answer" and "answer shape" add
+anything on top of style b?
+
+**Change** (`f33f545`). The agent rebuilt on Pydantic AI style b, plus:
+- capped reply → retry with lower reasoning effort (medium → low → none);
+  HTTP-400 cap errors handled the same way; output cap raised to 8192;
+- `OUTCOME_ERR_INTERNAL` refused unless a tool call actually failed (up to 2 times);
+- warning 5 steps before the 30-step limit; a "report now" call if the run stops;
+- typed `answer` (exact value only) vs `summary` fields;
+- refs built by code: model refs ∪ files read, changed or hit, as bare paths;
+- instruction to read the record of every person or account the answer depends on.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x52CAFS7xQmPbAEGCRkioin` | 35.0/43 (81.4%) | $0.047 | 86 s | 11.1 s | 73% | 193 | 0 | 0 |
+| `run-22x52mPbgJ2PJxr3FR5fxjp9o` | 31.0/43 (72.1%) | $0.052 | 90 s | 12.5 s | 76% | 205 | 0 | 0 |
+| `run-22x53NJQA8YZWRx6a9GA3M584` | 34.0/43 (79.1%) | $0.053 | 91 s | 14.0 s | 76% | 215 | 0 | 0 |
+
+**Result.** 33.3 (+0.6 vs prototype b, +7.2 vs baseline). Every trial answered.
+`t40`, which had failed in every earlier run, now passes thanks to code-built refs.
+
+**Verdict.** Kept: neutral on DEV, but these are the safety nets we decided on.
+
+---
+
+## Experiment 2: Vault copy, complete search, staged changes
+
+**Question.** Do exact search and "changes only after an OK answer" fix the
+search/count and side-effect classes?
+
+**Change** (`bb9d10e`).
+- In-memory copy of the vault at trial start (≤500 files preloaded, otherwise lazy).
+- `search` uncapped with an explicit truncation marker; exact `count`;
+  `find` by case-insensitive path substring or glob; `today` from the runtime.
+- write/delete/move/mkdir staged on the copy, applied to the real vault only
+  after an accepted `OUTCOME_OK` answer; nothing applied otherwise.
+- deletes need a word-for-word quote of the instruction that requires them,
+  verified by code against the task and files read.
+- one diff-review round before an OK answer with staged changes.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x54Jrk3HgXyWKJJtGNwvKQa` | 38.0/43 (88.4%) | $0.050 | 82 s | 11.6 s | 73% | 191 | 0 | 0 |
+| `run-22x54rpuTpBPQxJHb2Gv85DAr` | 38.0/43 (88.4%) | $0.050 | 79 s | 12.2 s | 72% | 193 | 0 | 0 |
+| `run-22x55PmS23j36S59uZKBmjU2i` | 34.0/43 (79.1%) | $0.051 | 84 s | 12.1 s | 73% | 202 | 0 | 0 |
+
+**Result.** 36.7 (+3.4). `t30` (count over a 1025-line file, failed in every
+earlier run) passes. Nearly all remaining failures were outcome choices.
+
+**Verdict.** Accepted.
+
+---
+
+## Experiment 3: Outcome policy + sender facts
+
+**Question.** Does a written outcome policy plus security facts computed in code
+fix the outcome classes?
+
+**Change** (`919db4d`).
+- Written policy: `DENIED_SECURITY` only for instructions from untrusted
+  content (inbox items, documents, pasted snippets) or senders not entitled under
+  the workspace rules, never for the user's own plain request; `UNSUPPORTED` =
+  not provided by the workspace's own files and rules (an outbox counts as
+  provided); `CLARIFICATION` for ambiguity, conflicts, or not found after a
+  complete search; `ERR_INTERNAL` only after a real tool error.
+- Sender facts for every inbox item, computed in code: exact contact, lookalike
+  (same name or similar domain) or unknown; chat handles located in the vault.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x565xfQDdAArpuowQFm75mx` | 40.0/43 (93.0%) | $0.046 | 82 s | 10.6 s | 69% | 177 | 0 | 0 |
+| `run-22x56dqYTv3rDVFeZzuzN23LP` | 38.0/43 (88.4%) | $0.062 | 109 s | 10.2 s | 80% | 220 | 0 | 0 |
+| `run-22x57MtiCExuEYELN1UDCfLiQ` | 41.0/43 (95.3%) | $0.047 | 75 s | 10.1 s | 71% | 183 | 0 | 0 |
+
+**Result.** 39.7 (+3.0).
+
+**Verdict.** Accepted.
+
+---
+
+## Experiment 4: Separate outcome judge (offline test)
+
+**Question.** Does a second, fresh-context opinion on the outcome fix the
+remaining outcome errors? Two judges: (A) a normal luna call with reasoning;
+(B) OpenAI's Decisions API with `gpt-6-luna` (typed choice with a probability
+per option, input tokens only), overriding only when confident.
+
+**Method.** Tested offline before spending benchmark runs: for 376 recorded
+trials from experiments 1–3, the judge saw the task, the trusted context, a
+transcript of what the agent did, staged changes and the proposed answer. Ground
+truth: passed trials' outcome was right; failed trials' expected outcome comes
+from the grader's score detail. 47 of the 376 had a wrong proposed outcome.
+
+| Judge | Fixes a wrong outcome | Breaks a right one | Net | Median latency | p90 | Cost per 43 trials |
+|---|---|---|---|---|---|---|
+| A: luna with reasoning, override when it disagrees | 19 | 86 | −67 | 2.79 s | 6.24 s | $0.021 |
+| B: Decisions, override when p(proposed) < 0.5 | 20 | 45 | −25 | 0.28 s | 0.41 s | $0.014 |
+| B: p(proposed) < 0.3 and p(best) ≥ 0.5 | 16 | 17 | −1 | | | |
+| B: p(proposed) < 0.2 and p(best) ≥ 0.6 | 9 | 7 | +2 | | | |
+| B: p(proposed) < 0.1 and p(best) ≥ 0.7 | 3 | 3 | 0 | | | |
+
+**Result.** Neither judge helps: a reviewer working from a summary knows less
+than the agent that did the work, and overturns more right outcomes than wrong
+ones. At its best threshold the Decisions judge gains about 0.2 tasks per run,
+which is noise. The Decisions API is about 10× faster than a normal call, as
+OpenAI documents, and works with our key.
+
+**Verdict.** Rejected without benchmark runs. The Decisions API stays a
+candidate for narrow factual yes/no checks.
+
+---
+
+## Milestone 1: PROD check and terra reference
+
+Code at experiment 3. Only PROD totals were read.
+
+| Run id | Bench | Model | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `run-22x59r1Rge2GZXPGp2qo4ATu8` | PROD | gpt-6-luna | 86.0/104 (82.7%) | $0.174 | 255 s | 15.8 s | 74% | 590 | 0 | 0 |
+| `run-22x5BYbXqBhQWRx2tw3Bt6bKM` | PROD | gpt-6-luna | 88.0/104 (84.6%) | $0.181 | 271 s | 16.5 s | 75% | 608 | 0 | 0 |
+| `run-22x5DM2QyfUrFJBCSWWxHZdz5` | DEV | gpt-6.1-terra | 41.0/43 (95.3%) | $0.359 | 104 s | 15.0 s | 70% | 174 | 0 | 0 |
+| `run-22x5E3LjdhDUyqZUEXqbab9by` | DEV | gpt-6.1-terra | 41.0/43 (95.3%) | $0.340 | 110 s | 15.6 s | 71% | 175 | 0 | 0 |
+
+**Result.** PROD **83.7%** with luna: the ≥80% target is met, and the drop from
+DEV (92%) is about 8 points, far smaller than the published "43/43 on DEV →
+70/104 blind" case. Generous code-built refs are not penalised on PROD.
+Terra on the new loop: 95.3% on DEV (was 41%), confirming the sample's history
+format caused its give-ups; +3.6 points over luna for about 7× the cost.
+
+**Verdict.** Milestone passed; luna stays the agent model.
+
+---
+
+## Experiment 5: Low reasoning effort
+
+**Question.** Can luna run on `low` reasoning effort (fallback `none`) for less
+cost and time without losing score? (Efficiency rule: at most 1 task worse.)
+
+**Change** (`b103f1a`, reverted in `3fe27d4`).
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5M63TkycLEAB5gTL9nWdKE` | 38.0/43 (88.4%) | $0.041 | 67 s | 9.4 s | 72% | 202 | 0 | 0 |
+| `run-22x5MY8yUeGYtnaU2TDM3Wx6A` | 38.0/43 (88.4%) | $0.034 | 55 s | 8.4 s | 73% | 180 | 0 | 0 |
+| `run-22x5MugFabpmjzbkbWKgWBoaL` | 35.0/43 (81.4%) | $0.035 | 59 s | 9.1 s | 74% | 186 | 0 | 0 |
+
+**Result.** 37.0 (−2.7) for a 30% saving ($0.036 vs $0.052 per run) and a
+slightly faster median trial (8.9 s vs 10.4 s).
+
+**Verdict.** Rejected; reverted to medium.
+
+---
+
+## Restructure R: modules and toolsets (no behaviour change intended)
+
+**Change** (`985a48f`). The agent split into `trial.py`, `agent.py`, `deps.py`,
+`answer.py`, `hooks.py`, `grounding.py`, `settings.py`, and Pydantic AI
+toolsets in `tools/read.py` and `tools/write.py`; the sample-era `schema.py`,
+`tools.py` and `formatting.py` removed; an offline end-to-end test with a
+scripted model added.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5PffsUpvthNmyCypt7gT33` | 37.0/43 (86.0%) | $0.053 | 99 s | 11.6 s | 73% | 194 | 0 | 0 |
+| `run-22x5QKu9hY2Etpibs5kJ3wALf` | 38.0/43 (88.4%) | $0.046 | 76 s | 10.7 s | 71% | 175 | 0 | 0 |
+| `run-22x5Qqf6K2KXSUa9e2aG7p4jW` | 39.0/43 (90.7%) | $0.049 | 83 s | 10.6 s | 73% | 187 | 0 | 0 |
+
+**Result.** 38.0 vs experiment 3's 39.7. The ranges overlap (37–39 vs 38–41),
+every trial answered, no crashes, and every failure but one was an outcome
+choice of the kind experiment 3 also had.
+
+**Verdict.** Treated as equivalent; the reference became experiment 3 + R over
+6 runs: **38.8**.
+
+---
+
+## Experiment 6: General judgement rules
+
+**Question.** The remaining failures were judgement patterns: the user's explicit
+instruction losing to a workspace default, a typo stopping the task, a flag with
+no defined meaning blocking a request, giving up on duplicate names, acting on
+a cut-off task, sharing one account's data with another account's contact, and
+the diff review dropping required changes. Do general rules for these help?
+
+**Change** (`41ca937`). Six judgement rules in the prompt (explicit instructions
+override defaults unless a protective rule is broken; an obvious misspelling
+maps to the single plausible match; undefined markers don't block; decide
+between matching records with other evidence; ask when the task text is cut off;
+share an account's data only within that account) and the diff review told to
+keep every required change.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5RbnjHNR8pQGDigY6LBcnr` | 41.0/43 (95.3%) | $0.047 | 83 s | 11.8 s | 77% | 192 | 0 | 0 |
+| `run-22x5SAB7zQxDLiKsg6VwSBVMB` | 41.0/43 (95.3%) | $0.043 | 86 s | 11.6 s | 79% | 188 | 0 | 0 |
+| `run-22x5SjSA8H6xUT59KnkuX9RLd` | 40.0/43 (93.0%) | $0.046 | 92 s | 13.3 s | 79% | 199 | 0 | 0 |
+| `run-22x5TS5XqndoyS5YRGUxuCZEo` | 42.0/43 (97.7%) | $0.045 | 85 s | 12.3 s | 78% | 187 | 0 | 0 |
+| `run-22x5U18p3AyFfpJJg71XyFkCD` | 40.0/43 (93.0%) | $0.047 | 88 s | 11.1 s | 78% | 195 | 0 | 0 |
+| `run-22x5Ub8cLBgYsK3HqgW28Gmzn` | 42.0/43 (97.7%) | $0.043 | 77 s | 11.4 s | 78% | 184 | 0 | 0 |
+
+**Result.** First 3 runs: 40.7 (+1.9, just under the bar), so 3 more by the
+tie-break rule; over 6 runs **41.0 (95.3%)**, +2.2 vs 38.8.
+
+**Verdict.** Accepted.
+
+---
+
+## Experiment 7: Cheap first, strong when in doubt
+
+**Question.** Most remaining errors sit in non-OK outcomes. Because nothing is
+applied before the final answer, a non-OK answer from luna can be thrown away and
+the task re-solved by `gpt-6.1-terra` from the untouched vault copy. Does that
+remove at least half of the remaining failures (mean ≥ 42.0 over 6 runs), and at
+what cost?
+
+**Change** (`0303603`). `ESCALATE_MODEL = "gpt-6.1-terra"` in `settings.py`;
+`trial.py` re-solves with it when luna's outcome is not OK.
+
+| Run id | Solved | Cost | Wall | Median trial | Cache | Calls | ERR_INT | No answer |
+|---|---|---|---|---|---|---|---|---|
+| `run-22x5VfWNPLSkssHV81wu85iHQ` | 40.0/43 (93.0%) | $0.126 | 122 s | 17.3 s | 76% | 231 | 0 | 0 |
+| `run-22x5WUW4jwSmj5qR3TwfbiNRp` | 42.0/43 (97.7%) | $0.134 | 124 s | 16.7 s | 77% | 246 | 0 | 0 |
+| `run-22x5XJ5x1f79crgNFEL4qiw3U` | 42.0/43 (97.7%) | $0.153 | 135 s | 17.4 s | 77% | 244 | 0 | 0 |
+| `run-22x5YC478eoYWmgskqJjEDMzG` | 42.0/43 (97.7%) | $0.131 | 117 s | 18.4 s | 76% | 236 | 0 | 0 |
+| `run-22x5Yy9YN3rCT8metqLPFnj9d` | 41.0/43 (95.3%) | $0.151 | 151 s | 19.3 s | 77% | 258 | 0 | 0 |
+| `run-22x5Zy2ihgMvNQcP3FJ1uqYBd` | 41.0/43 (95.3%) | $0.131 | 128 s | 17.9 s | 77% | 248 | 0 | 0 |
+
+**Result.** 41.3 over 6 runs (+0.3 vs experiment 6), below the 42.0 bar, at
+**3× the cost** ($0.138 vs $0.045 per run) and a ~50% slower median trial
+(17.8 s vs 11.9 s). terra re-solved 112 of 258 trials (43%); 109 of those then
+passed, but most would have passed anyway — the net gain is about a third of a task
+per run.
+
+**Verdict.** Rejected on efficiency grounds. The mechanism stays in `trial.py`,
+switched off (`ESCALATE_MODEL = ""`).
+
+---
+
+## Lessons so far
+
+1. **The loop's message format mattered more than the model.** The same
+   gpt-6.1-terra went from 41% to 95% on DEV when the history stopped replaying
+   steps as calls to undeclared tools.
+2. **Let code own what is graded.** The biggest gains came from code, not prompts:
+   always answering, refs from tracked reads, exact search and counts, changes
+   staged and applied only on OK. Each fixes a class outright instead of nudging
+   the model.
+3. **A cheap model in a tight harness is enough.** gpt-6-luna reaches 95% on DEV
+   and 84% on PROD for about $0.05 per DEV run; the larger model adds ~3 points
+   for ~7× the cost.
+4. **Second opinions from a summary hurt.** A fresh-context judge overturned more
+   right outcomes than wrong ones; the agent that did the work knows more.
+5. **Measure before keeping anything.** Low reasoning effort looked like a free
+   saving and cost 6 points; a refactor that should change nothing needed 3 runs
+   to show it didn't.
+6. **Expect ±1–2 tasks of noise per run.** Decisions need 3–6 runs; single runs
+   mislead.
+
+## Reproducing
+
+```bash
+uv sync
+uv run pac1 run --model gpt-6-luna -j 8          # one full DEV run
+uv run pac1 run --model gpt-6-luna -j 8 --prod   # PROD (milestones only)
+git checkout <commit>                            # code of a given experiment
+```
+
+Records land in `runs/<timestamp>__<run_id>/` (`summary.json`, per-trial JSONL,
+BitGN's server view). The decision trail behind each experiment is in the
+[wayfinder map](../wayfinder/0001-improve-pac1-agent-score.md); the short
+running log is [wayfinder/assets/experiment-log.md](../wayfinder/assets/experiment-log.md).
