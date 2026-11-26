@@ -54,3 +54,9 @@ Stopped after experiment 18 (user decision): DEV 42.7/43 (99.2%) mean, 4 of 6 ru
 | Benchmark | Model | Runs | Mean | Cost/run | Notes |
 |---|---|---|---|---|---|
 | PROD (104 tasks) | gpt-6-luna | 79 / 83 of 104 (`run-22x6uaLju1SC8yLEX1whDFvj3`, `run-22x6wXu63EfeXZGnWhp4xX6nN`) | **77.9%** | $0.19 | **down from milestone 1's 83.7%** while DEV rose 92.2% → 99.2%. All trials answered, no ERR_INTERNAL, no exceptions: the loss is judgement and DEV-shaped assumptions. Experiments 6–18 overfitted to DEV. PROD per-task feedback is now opened (phase 2) to guide generalisation; analysis in `wayfinder/assets/generalisation-review-2026-11-26.md` |
+
+## Phase 2: generalisation (DEV must stay ≥42.0 over 6 runs; PROD measured over 2 runs)
+
+| # | Date | Change | DEV runs | DEV mean | PROD runs | PROD mean | Cost/run DEV · PROD | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| 19 | 2026-11-26 | Generalisation code fixes from the PROD review: rules files found whatever their case + intake-folder rules inlined (G10); staged JSON/frontmatter must parse (G1); writes applied as full final content, file endings kept (G3); no leading '/' on path answers (G4) | 42 / **43** / 42 / **43** / 41 / 42 | 42.2 | 90 / 86 of 104 | **88.0 (84.6%)** | $0.045 · $0.20 | **accepted**: PROD +7/run vs milestone 2 (81), above milestone 1 (87); DEV level; format check fired 8× on PROD |
