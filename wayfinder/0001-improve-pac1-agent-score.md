@@ -50,19 +50,13 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [What can Pydantic AI do for our agent harness?](0010-pydantic-ai-capabilities.md): its hooks, deps, output validators and batched calls fit the tight harness; risks are release churn, Responses API needed for native tools on luna, and defaults that end trials.
 - [Baseline runs](0005-baseline-runs.md): luna ≈61% (±1) at ~$0.11/run, terra ≈41% at ~$0.63/run; 5 tasks always fail, many tasks flip between runs.
 - [When is a change a real improvement?](0007-real-improvement-test.md): 3 full luna DEV runs per change, gain = mean +2 tasks; PROD as held-out test at milestones only, terra only at milestones.
+- [Where are points lost?](0006-where-points-are-lost.md): 13 failure classes; ~10.6 of luna's 16.9 lost points/run are code-catchable, the top three (no answer, missing answer value, made-up ERR_INTERNAL) are worth up to ~7.7; terra's deficit is giving up with ERR_INTERNAL and not writing.
 
 ## Not yet specified
 
-- **Fixes per failure class.** Once the failure analysis ranks the classes, each big
-  class becomes a design question (e.g. how the agent treats untrusted inbox content,
-  how it chooses an outcome, how it limits side effects, how it cites references).
-  Likely mix of prompt, control-loop and tool-handling changes.
-- **Context and step budget.** Whether long trials degrade because the whole log is
-  resent each step; depends on what traces show about trial length and token use.
-- **Harness correctness gaps.** The environment research found likely point leaks
-  outside the agent's reasoning: silent 20-result cap on search/find, trials ending
-  without an Answer, refs not using canonical paths. Whether each costs real points
-  is for the failure analysis to confirm; then they become fix proposals in the spec.
+- **Per-class fixes beyond the five design tickets.** Smaller classes (e.g. AGENTS.md
+  precedence over explicit user instructions) may need their own questions once the
+  strategy and the outcome policy are set.
 
 ## Out of scope
 
