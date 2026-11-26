@@ -19,3 +19,11 @@ Held-out check per the evaluation protocol; only PROD totals were read, no per-t
 |---|---|---|---|---|---|
 | PROD (104 tasks) | gpt-6-luna | 86 / 88 of 104 | **83.7%** | $0.18 | target ≥80% met; DEV→PROD drop ≈8 points; every trial answered, zero ERR_INTERNAL; generous code-built refs not penalised |
 | DEV | gpt-6.1-terra (reference) | 41 / 41 of 43 | 95.3% | $0.35 | was 41% on the sample loop: confirms the sample's history shape caused terra's give-ups; +3.6 points over luna for ~7× the cost |
+
+## After milestone 1
+
+Efficiency changes are accepted if the mean is at most 1 task below the current accepted mean (39.7) and the change is cheaper or faster.
+
+| # | Date | Change | Runs (tasks solved of 43) | Mean | Δ vs accepted (39.7) | Cost/run | Verdict |
+|---|---|---|---|---|---|---|---|
+| 5 | 2026-11-26 | Default reasoning effort low (fallback none) | 38 / 38 / 35 | 37.0 | −2.7 | $0.036 (vs $0.052), median trial 8.9 s (vs 10.4 s) | **rejected**: too much score lost for a 30% saving; reverted to medium |
