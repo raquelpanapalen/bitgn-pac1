@@ -23,7 +23,7 @@ from google.protobuf.json_format import MessageToDict
 
 from pac1 import term
 from pac1.agent import run_agent
-from pac1.agent.core import system_prompt
+from pac1.prompts import system_prompt
 from pac1.config import Settings
 from pac1.recorder import RunRecorder
 

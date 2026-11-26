@@ -1,7 +1,6 @@
 import json
 
 from pac1 import recorder
-from types import SimpleNamespace
 from pac1.pricing import cost_usd
 
 
@@ -12,18 +11,18 @@ def test_cost_uses_cached_rate():
 
 
 def test_trial_record_roundtrip(tmp_path, monkeypatch):
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.usage import RequestUsage
     monkeypatch.setattr(recorder, "RUNS_DIR", tmp_path)
     run = recorder.RunRecorder("run-1", "bitgn/pac1-dev", "gpt-6-luna", "sys", ["t01"])
     trial = run.trial("t01", "trial-1", "do it")
-    attempt = dict(prompt_tokens=0, cached_tokens=0, completion_tokens=0, reasoning_tokens=0, cost_usd=None, error=None)
-    trial.add_attempts([SimpleNamespace(**{**attempt, "prompt_tokens": 100, "cached_tokens": 40, "completion_tokens": 10, "cost_usd": 0.001}),
-                        SimpleNamespace(**{**attempt, "error": "hit cap"})])
+    usage = RequestUsage(input_tokens=1_000_000, cache_read_tokens=500_000, output_tokens=1_000_000)
+    trial.add_messages("gpt-6-luna", [ModelResponse(parts=[TextPart("x")], usage=usage, finish_reason="length")])
     trial.finish("answered")
     run.write_summary()
 
-    lines = [json.loads(l) for l in trial.path.read_text().splitlines()]
-    assert [l["kind"] for l in lines] == ["trial_start", "trial_end"]
-    summary = json.loads((run.dir / "summary.json").read_text())
-    t = summary["trials"]["t01"]
-    assert (t["llm_calls"], t["parse_failures"], t["prompt_tokens"], t["end_reason"]) == (2, 1, 100, "answered")
-    assert summary["totals"]["cost_usd"] == 0.001
+    kinds = [json.loads(l)["kind"] for l in trial.path.read_text().splitlines()]
+    assert kinds == ["trial_start", "model_response", "messages", "trial_end"]
+    t = json.loads((run.dir / "summary.json").read_text())["trials"]["t01"]
+    assert (t["llm_calls"], t["parse_failures"], t["cached_tokens"], t["end_reason"]) == (1, 1, 500_000, "answered")
+    assert round(t["cost_usd"], 3) == 0.555

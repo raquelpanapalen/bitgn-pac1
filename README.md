@@ -31,20 +31,41 @@ make test                      # offline tests
 
 Results: https://bitgn.com/me/runs
 
+## How the agent works
+
+gpt-6-luna proposes, code decides. Pydantic AI runs the loop with native tool calls;
+our code owns everything the grader sees.
+
+- The vault is copied into memory at the start of each trial; search and counts are exact.
+- Changes are staged on the copy and applied only after an accepted `OUTCOME_OK` answer.
+- Deletes need a verified, word-for-word quote of the instruction that requires them.
+- References are built by code from what the agent read, changed and found.
+- Sender facts (known contact, lookalike, unknown) are computed in code.
+- Every trial ends with a deliberate answer (capped replies retried with less reasoning,
+  made-up internal errors refused, a "report now" fallback).
+
+Experiments and their results: `wayfinder/assets/experiment-log.md`.
+
 ## Layout
 
 ```
 src/pac1/
-  cli.py          entry point
-  config.py       settings from env / .env
-  harness.py      BitGN run/trial lifecycle and scoring
+  cli.py, config.py     entry point, settings from env / .env
+  harness.py            BitGN run/trial lifecycle, parallel trials, scoring
+  recorder.py           per-run records under runs/
+  prompts/system.md     the agent's instructions and outcome policy
   agent/
-    loop.py       agent loop (grounding + step loop)
-    schema.py     tool schema the model fills in
-    tools.py      executes tools against the PCM runtime
-    formatting.py shell-like rendering of tool results
-    llm.py        model provider wrapper
-  prompts/
-    system.md     system prompt
-tests/            offline tests
+    trial.py            one trial: ground, solve, apply changes, answer
+    agent.py            assembles the Pydantic AI agent
+    deps.py             per-trial state (TrialDeps)
+    answer.py           Answer model, answer checks, BitGN answer request
+    hooks.py            answer guarantee around model requests and tool errors
+    tools/read.py       tree, list_dir, find, search, count, read, today
+    tools/write.py      write, delete, mkdir, move, unstage (all staged)
+    grounding.py        vault tree, AGENTS.md, date, sender facts
+    vault.py            in-memory vault copy and staging
+    facts.py            sender facts computed in code
+    settings.py         limits
+tests/                  offline tests (no API calls)
+wayfinder/              planning map, tickets, experiment log
 ```

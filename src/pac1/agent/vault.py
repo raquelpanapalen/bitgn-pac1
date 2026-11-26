@@ -13,12 +13,9 @@ from dataclasses import dataclass
 
 from bitgn.vm.pcm_connect import PcmRuntimeClientSync
 from bitgn.vm.pcm_pb2 import ReadRequest, TreeRequest
-
-from pac1.agent import schema as S
-from pac1.agent.tools import dispatch
+from google.protobuf.message import Message
 
 MAX_PRELOAD_FILES = 500
-SHOW_MATCHES = 50
 
 
 def clean(path: str) -> str:
@@ -29,10 +26,14 @@ class VaultError(Exception):
     """A tool request the vault can't satisfy (missing file, bad pattern...)."""
 
 
+# staged operation kind -> runtime client method that applies it
+APPLY = {"write": "write", "delete": "delete", "mkdir": "mk_dir", "move": "move"}
+
+
 @dataclass
 class Op:
     kind: str            # write | delete | mkdir | move
-    request: S.BaseModel
+    request: Message     # the runtime request to replay (WriteRequest, DeleteRequest, ...)
     summary: str
 
 
@@ -207,7 +208,7 @@ class Vault:
         errors = []
         for op in self.ops:
             try:
-                dispatch(self.vm, op.request)
+                getattr(self.vm, APPLY[op.kind])(op.request)
             except Exception as exc:  # keep going: report what failed
                 errors.append(f"{op.summary}: {exc}")
         return errors

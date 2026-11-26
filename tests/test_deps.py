@@ -1,4 +1,4 @@
-from pac1.agent.core import norm
+from pac1.agent.deps import norm
 
 
 def test_norm_makes_bare_workspace_paths():

@@ -1,0 +1,51 @@
+"""Offline end-to-end: the assembled agent with a scripted model and a fake vault."""
+
+from datetime import date
+
+from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from pac1.agent.agent import build_agent
+from pac1.agent.answer import to_request
+from pac1.agent.deps import TrialDeps
+from pac1.agent.vault import Vault
+from tests.test_vault import FakeVM
+
+
+def scripted(steps):
+    """A model that plays the given tool calls, one response per step."""
+    calls = iter(steps)
+
+    def model(messages, info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[ToolCallPart(name, args) for name, args in next(calls)])
+
+    return FunctionModel(model)
+
+
+def test_agent_stages_reviews_and_guards_outcome(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    vault = Vault(FakeVM({"AGENTS.md": "rules\n", "notes/a.md": "remove me\n", "notes/b.md": "keep\n"}))
+    deps = TrialDeps(vm=vault.vm, vault=vault, task_text="Remove notes/a.md, keep the rest", today=date(2032, 8, 1))
+    final = {"answer": "", "summary": "removed a.md", "grounding_refs": ["/notes/a.md:1"]}
+    model = scripted([
+        [("read", {"path": "notes/a.md"}), ("delete", {"path": "notes/a.md", "reason_quote": "made up"})],
+        [("delete", {"path": "notes/a.md", "reason_quote": "Remove notes/a.md"})],
+        [("final_result", {**final, "outcome": "OUTCOME_ERR_INTERNAL"})],  # no tool failed: rejected
+        [("final_result", {**final, "outcome": "OUTCOME_OK"})],            # triggers the diff review
+        [("final_result", {**final, "outcome": "OUTCOME_OK"})],
+    ])
+    agent = build_agent("gpt-6-luna")
+    with agent.override(model=model), agent.parallel_tool_call_execution_mode("sequential"):
+        res = agent.run_sync("task", deps=deps)
+
+    text = " ".join(str(p.content) for m in res.all_messages() for p in m.parts if isinstance(p, ToolReturnPart))
+    assert "reason_quote" in text                 # unquoted delete was refused
+    assert "OUTCOME_ERR_INTERNAL is not" in text  # made-up internal error was refused
+    assert "STAGED CHANGES" in text               # diff review ran once
+    assert res.output.outcome == "OUTCOME_OK"
+    assert [op.summary for op in vault.ops] == ["delete notes/a.md"]
+    assert vault.vm.calls == []                   # nothing applied by the agent itself
+
+    req = to_request(res.output, deps, vault.changed_paths())
+    assert req.message == "removed a.md"
+    assert list(req.refs) == ["AGENTS.md", "notes/a.md"]

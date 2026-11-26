@@ -1,3 +1,3 @@
-from pac1.agent.core import run_agent
+from pac1.agent.trial import run_agent
 
 __all__ = ["run_agent"]

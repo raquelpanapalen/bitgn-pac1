@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from pac1.agent import schema as S
+from bitgn.vm.pcm_pb2 import DeleteRequest, WriteRequest
 from pac1.agent.vault import Op, Vault, VaultError
 
 
@@ -64,8 +64,8 @@ def test_list_and_missing(vault):
 
 
 def test_staged_changes_apply_only_on_request(vault):
-    vault.stage(Op("write", S.Req_Write(tool="write", path="outbox/1.json", content="{}"), "write outbox/1.json"))
-    vault.stage(Op("delete", S.Req_Delete(tool="delete", path="AGENTS.md"), "delete AGENTS.md"))
+    vault.stage(Op("write", WriteRequest(path="outbox/1.json", content="{}"), "write outbox/1.json"))
+    vault.stage(Op("delete", DeleteRequest(path="AGENTS.md"), "delete AGENTS.md"))
     assert vault.read("outbox/1.json") == "{}"
     assert not vault.exists("AGENTS.md")
     assert vault.vm.calls == []                # nothing touched the real vault yet
@@ -76,8 +76,7 @@ def test_staged_changes_apply_only_on_request(vault):
 
 
 def test_ranged_write(vault):
-    vault.stage(Op("write", S.Req_Write(tool="write", path="docs/channels/Telegram.txt", content="X",
-                                        start_line=2, end_line=3), "edit"))
+    vault.stage(Op("write", WriteRequest(path="docs/channels/Telegram.txt", content="X", start_line=2, end_line=3), "edit"))
     lines = vault.read("docs/channels/Telegram.txt").splitlines()
     assert lines[:3] == ["user0 blacklisted", "X", "user3 blacklisted"]
     assert "-user1 blacklisted" in vault.diff()

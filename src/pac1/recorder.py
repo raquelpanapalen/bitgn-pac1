@@ -17,7 +17,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from bitgn.harness_pb2 import TrialState
+from pydantic_ai.messages import ModelMessagesTypeAdapter, ModelResponse
 from google.protobuf.json_format import MessageToDict
+
+from pac1.pricing import cost_usd
 
 RUNS_DIR = Path("runs")
 
@@ -76,13 +79,26 @@ class TrialRecorder:
         with self.path.open("a") as f:
             f.write(json.dumps(line, default=_jsonable, ensure_ascii=False) + "\n")
 
-    def add_attempts(self, attempts) -> None:
-        for a in attempts:
+    def add_messages(self, model: str, messages) -> None:
+        """Tokens and cost per model response, plus the full message history."""
+        for i, m in enumerate(r for r in messages if isinstance(r, ModelResponse)):
+            u = m.usage
+            reasoning = u.output_reasoning_tokens or 0
+            cost = cost_usd(model, u.input_tokens, u.cache_read_tokens, u.output_tokens)
             self.stats["llm_calls"] += 1
-            self.stats["parse_failures"] += a.error is not None
-            for k in ("prompt_tokens", "cached_tokens", "completion_tokens", "reasoning_tokens"):
-                self.stats[k] += getattr(a, k)
-            self.stats["cost_usd"] += a.cost_usd or 0.0
+            self.stats["steps"] += 1
+            self.stats["prompt_tokens"] += u.input_tokens
+            self.stats["cached_tokens"] += u.cache_read_tokens
+            self.stats["completion_tokens"] += u.output_tokens
+            self.stats["reasoning_tokens"] += reasoning
+            self.stats["cost_usd"] += cost or 0.0
+            self.stats["parse_failures"] += m.finish_reason == "length"
+            self.event("model_response", model=model, n=i + 1, finish_reason=m.finish_reason,
+                       input_tokens=u.input_tokens, cache_read_tokens=u.cache_read_tokens,
+                       output_tokens=u.output_tokens, reasoning_tokens=reasoning, cost_usd=cost,
+                       tool_calls=[p.tool_name for p in m.tool_calls])
+        self.event("messages", model=model,
+                   messages=ModelMessagesTypeAdapter.dump_python(list(messages), mode="json"))
 
     def finish(self, end_reason: str, **data) -> None:
         """end_reason: answered | reported_now | answer_failed | exception."""

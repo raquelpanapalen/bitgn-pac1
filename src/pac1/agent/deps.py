@@ -1,0 +1,33 @@
+"""Per-trial state shared by tools, hooks and validators."""
+
+from dataclasses import dataclass, field
+from datetime import date
+
+from bitgn.vm.pcm_connect import PcmRuntimeClientSync
+
+from pac1.agent.vault import Vault
+
+
+@dataclass
+class TrialDeps:
+    vm: PcmRuntimeClientSync
+    vault: Vault
+    task_text: str
+    today: date
+    seen: set[str] = field(default_factory=set)      # listed, found, searched or read
+    read: set[str] = field(default_factory=lambda: {"AGENTS.md"})
+    hits: set[str] = field(default_factory=set)      # files returned by search/find/count
+    tool_errors: int = 0
+    effort: int = 0                                  # index into settings.EFFORTS
+    err_internal_rejects: int = 0
+    warned: bool = False
+    diff_reviewed: bool = False
+
+
+def norm(path: str) -> str:
+    """Bare workspace path: no leading slash, no `:line` suffix."""
+    p = path.strip().lstrip("/")
+    head, sep, tail = p.rpartition(":")
+    if sep and tail.replace("-", "").isdigit():
+        p = head
+    return p
