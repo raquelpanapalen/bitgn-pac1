@@ -19,7 +19,7 @@ from pac1.agent.agent import build_agent, build_reporter
 from pac1.agent.answer import Answer, to_request
 from pac1.agent.deps import TrialDeps
 from pac1.agent.grounding import grounding
-from pac1.agent.settings import MAX_STEPS
+from pac1.agent.settings import ESCALATE_MODEL, MAX_STEPS
 from pac1.agent.vault import Vault
 from pac1.prompts import system_prompt
 from pac1.recorder import TrialRecorder
@@ -73,8 +73,21 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
     rec.event("system_prompt", content=system_prompt(hint))
     rec.event("grounding", output=context, files=len(vault.paths), complete=vault.complete)
 
+    prompt = f"{context}\n\n{task_text}"
     deps = TrialDeps(vm=vm, vault=vault, task_text=task_text, today=today)
-    ans, end_reason = solve(model, hint, f"{context}\n\n{task_text}", deps, rec, verbose)
+    ans, end_reason = solve(model, hint, prompt, deps, rec, verbose)
+
+    # Cheap first, strong when in doubt: nothing has been applied yet, so a non-OK
+    # answer can be re-solved by the stronger model from the untouched copy.
+    if ESCALATE_MODEL and ESCALATE_MODEL != model and ans.outcome != "OUTCOME_OK":
+        rec.event("escalate", to_model=ESCALATE_MODEL, first_answer=ans,
+                  discarded=[op.summary for op in vault.ops])
+        if verbose:
+            print(f"{term.YELLOW}{model} said {ans.outcome}; re-solving with {ESCALATE_MODEL}{term.CLR}")
+        vault.reset()
+        deps = TrialDeps(vm=vm, vault=vault, task_text=task_text, today=today)
+        ans, end_reason = solve(ESCALATE_MODEL, hint, prompt, deps, rec, verbose)
+        end_reason += "_escalated"
 
     # Code decides what reaches the vault: staged changes only after an OK answer.
     applied, errors = [], []

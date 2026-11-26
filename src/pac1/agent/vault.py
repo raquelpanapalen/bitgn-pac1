@@ -143,6 +143,11 @@ class Vault:
         self._apply_local(op)
         self.ops.append(op)
 
+    def reset(self) -> None:
+        """Drop every staged change."""
+        self.ops.clear()
+        self._rebuild()
+
     def unstage(self, index: int) -> Op:
         if not 0 <= index < len(self.ops):
             raise VaultError(f"no staged change #{index + 1}")

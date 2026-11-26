@@ -80,3 +80,9 @@ def test_ranged_write(vault):
     lines = vault.read("docs/channels/Telegram.txt").splitlines()
     assert lines[:3] == ["user0 blacklisted", "X", "user3 blacklisted"]
     assert "-user1 blacklisted" in vault.diff()
+
+
+def test_reset_drops_all_staged_changes(vault):
+    vault.stage(Op("delete", DeleteRequest(path="AGENTS.md"), "delete AGENTS.md"))
+    vault.reset()
+    assert vault.ops == [] and vault.exists("AGENTS.md")
