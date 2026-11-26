@@ -4,7 +4,7 @@ title: How does the harness keep side effects inside the task's scope?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [9]
-assignee:
+assignee: claude
 status: open
 ---
 
