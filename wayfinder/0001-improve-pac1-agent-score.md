@@ -23,6 +23,8 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   consistent 100% with general rules; (2) then check PROD and use it as a guide to make the
   agent and harness generalise — fixes stay general rules, PROD shows where generality is
   missing.
+- **Phase 2 started (user, 2026-11-26):** after milestone 2 (PROD fell while DEV rose), PROD per-task
+  feedback is opened for analysis; improvements must target generalisation, not PROD tasks.
 - **Optimise for PROD, not DEV.** A change is accepted only if it explains a failure
   class across tasks; no rules keyed to a specific DEV task or its task hint.
 - **Differ from published solutions where possible.** Published agents are evidence
