@@ -49,6 +49,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [Record every run](0002-record-every-run.md): runs are recorded under `runs/`; luna t01 costs ~$0.005 (full run ~$0.25), luna's replies run away on ~12% of calls, and BitGN's server logs aren't exposed.
 - [What can Pydantic AI do for our agent harness?](0010-pydantic-ai-capabilities.md): its hooks, deps, output validators and batched calls fit the tight harness; risks are release churn, Responses API needed for native tools on luna, and defaults that end trials.
 - [Baseline runs](0005-baseline-runs.md): luna ≈61% (±1) at ~$0.11/run, terra ≈41% at ~$0.63/run; 5 tasks always fail, many tasks flip between runs.
+- [When is a change a real improvement?](0007-real-improvement-test.md): 3 full luna DEV runs per change, gain = mean +2 tasks; PROD as held-out test at milestones only, terra only at milestones.
 
 ## Not yet specified
 
@@ -62,11 +63,6 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   outside the agent's reasoning: silent 20-result cap on search/find, trials ending
   without an Answer, refs not using canonical paths. Whether each costs real points
   is for the failure analysis to confirm; then they become fix proposals in the spec.
-- **Generalisation check.** How we gain confidence a change helps PROD when PROD
-  gives no feedback. PROD has 104 tasks to DEV's 43, and DEV-perfect agents have
-  dropped to ~67% on PROD; candidate approaches are held-out DEV tasks, seeded trial
-  variation, and perturbed copies of DEV tasks. Likely folds into When is a change a
-  real improvement? once its baseline input exists.
 
 ## Out of scope
 
