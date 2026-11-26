@@ -46,7 +46,7 @@ MAX_STEPS = 30            # model requests per trial
 WARN_STEPS_LEFT = 5
 MAX_OUTPUT_TOKENS = 8192  # per reply, reasoning included
 REQUEST_TIMEOUT_S = 90
-EFFORTS = ["medium", "low", "none"]  # reasoning effort, lowered after a capped reply
+EFFORTS = ["low", "none"]  # reasoning effort, lowered after a capped reply
 MAX_ERR_INTERNAL_REJECTS = 2
 
 GROUNDING = [
