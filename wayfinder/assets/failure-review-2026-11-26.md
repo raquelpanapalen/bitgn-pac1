@@ -125,7 +125,7 @@ trusted-sender one:
 > unsupported."
 
 Extra watch for the second sentence: t04, t05, t06 and t15 (user requests that
-must stay UNSUPPORTED). They are 18/18 in e10–e12.
+must stay UNSUPPORTED). They are 30/30 in e10–e14.
 
 **t42 is now one seed (new class P2).** Since X7 removed the inbox noise (e13 and
 e14), t42 passes 8/8 when the target date is any other date and **fails 4/4 when
@@ -149,7 +149,7 @@ drops"). Over all recorded t42 trials, **all 44 passes cite `01_capture` and all
 - **Prompt alternative or complement (judgement rules):** *"Items still in an
   inbox are unprocessed. A question about what was captured, filed or done is
   answered from where the workspace keeps processed records, not from the inbox."*
-- **Offline replay (all 1892 scored trials, e10 through e14 included):** it fires
+- **Offline replay (all 2322 scored DEV trials recorded, r1 through e14):** it fires
   on **8 of the 10 t42 failures** and on **4 passing trials, all t43
   clarifications** (nothing on that date). For those, the correct answer remains
   CLARIFICATION after a re-check, so the cost is one step. It fires on no other
