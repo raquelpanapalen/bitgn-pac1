@@ -4,7 +4,7 @@ title: How does every trial end with a deliberate answer?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [9]
-assignee:
+assignee: claude
 status: open
 ---
 

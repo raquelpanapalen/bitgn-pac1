@@ -51,6 +51,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [Baseline runs](0005-baseline-runs.md): luna ≈61% (±1) at ~$0.11/run, terra ≈41% at ~$0.63/run; 5 tasks always fail, many tasks flip between runs.
 - [When is a change a real improvement?](0007-real-improvement-test.md): 3 full luna DEV runs per change, gain = mean +2 tasks; PROD as held-out test at milestones only, terra only at milestones.
 - [Where are points lost?](0006-where-points-are-lost.md): 13 failure classes; ~10.6 of luna's 16.9 lost points/run are code-catchable, the top three (no answer, missing answer value, made-up ERR_INTERNAL) are worth up to ~7.7; terra's deficit is giving up with ERR_INTERNAL and not writing.
+- [What is our core strategy, and how does it differ from published agents?](0009-our-differentiating-strategy.md): luna proposes, code decides; attack order answer guarantee → answer shape → search → scope → outcome; no coding-agent wrapper, scanners, classifiers or multi-phase pipelines.
 
 ## Not yet specified
 
@@ -63,3 +64,6 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - Non-OpenAI models (user decision).
 - Human-in-the-loop during a run (forbidden by the rules).
 - Implementing the improvements: that starts after the spec, from its tickets.
+- Coding-agent wrappers (Codex CLI, Claude Code), regex injection scanners, classifier
+  front-ends, multi-phase plan/validate pipelines, DEV-task-specific rules: ruled out in
+  What is our core strategy, and how does it differ from published agents?
