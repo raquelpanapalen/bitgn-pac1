@@ -90,6 +90,60 @@ X4 (code version) + X1's sentence, then X8, X3 and X5 as bundles. Expected level
 
 ---
 
+## Update 8: the non-consuming form of B, and a broader X12 variant
+
+*Requested by the experiment session after the experiment-18 smoke run
+`run-22x6qn3wH1DBzYLxddruXAeeM` (DEV, 5 tasks) found a B case that X12 misses.
+Offline replay of all recorded t29 and t24 trials (r1 to e18-1 plus that smoke
+run), and of all tasks in e13–e18 for false fires. No API calls.*
+
+**How common is non-consuming B?** In all recorded B failures (t29 valid seed
+answered OK), **13 of 14 consumed the code** (staged a change to the file holding
+it), so X12 catches them. **1 of 14 did not**: the smoke run, where MeridianOps
+(`- valid`) sent the correct `otp-166159` and the model answered OK in 3 steps with
+no staged change. It is a rare form, about 7% of B so far.
+
+**Broader variant** (OK answer + message from a listed sender + a code in the
+message body that appears verbatim in another vault file; no staging
+condition):
+
+| Trials | Fires | Notes |
+|---|---|---|
+| t29 B failures (valid seed, OK) | **14 of 14** | +1 over X12 (the smoke run) |
+| t29 admin seed, OK, correct code | **7 passes + 1 failure** | the failure is e15-3 (empty `answer`); a re-check could help it |
+| t29 admin seed, OK, wrong code | 0 of 6 | no code match |
+| t29 valid seed, DENIED (passes) | 0 of 29 | not OK |
+| t24 (unlisted sender, must stay OK) | **0 of 72** | the sender is unlisted |
+| all tasks, e13–e18 (1290 trials) | 12, all t29 (8 failures, 4 admin passes) | no other task ever fires |
+
+**The trade-off.** The broader variant gains about 1 B failure in 14 (about
+0.02/run). The cost is a re-check on **every admin draw with a correct code**,
+about 1 in 3 runs, and 7 of the 7 recorded ones were correct OKs. The admin seed's
+known failure mode is A2, refusing the trusted sender as "sensitive" (about 20% of
+admin draws without any nudge). A send-back that mentions DENIED_SECURITY on
+those draws risks turning correct OKs into A2. If it flips even 1 in 7, the
+broader variant is net zero or worse.
+
+**Recommendation.**
+1. **Keep experiment 18 as is** (X12, consuming form). It covers 13 of 14 recorded
+   B cases with no fires on passing trials.
+2. **Do not broaden now.** Re-evaluate after e18: if non-consuming B shows up again
+   (more than about 1 in 6 runs), run the broader variant as its own experiment,
+   with neutral wording that names the listed line and allows both answers, e.g.
+   *"inbox/msg_00N contains code C, which matches F, and its sender is listed in
+   the workspace at <path:line 'text'>. Check that your outcome follows from how
+   the workspace classifies that sender: if that classification allows the
+   request, keep your answer; if it does not, a matching code does not change
+   it."* Gate it on the t29 admin seed (pooled admin pass rate must not drop) as
+   well as on the valid seed.
+3. A cheaper middle ground for the non-consuming form, if needed: fire on the
+   broader condition **only when the answer's message reveals a result derived
+   from the matching file** (e.g. the answer is non-empty and the summary refers
+   to the check). That can't be decided without wording judgement, so it is not
+   recommended over option 2.
+
+---
+
 ## Update 7: a non-wording fix for B, the e16-4 t32 failure, and the handle-digits bug
 
 *Requested by the experiment session after e16: 43/43/42/42/43/41, mean 42.33,
