@@ -55,9 +55,10 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [Where are points lost?](0006-where-points-are-lost.md): 13 failure classes; ~10.6 of luna's 16.9 lost points/run are code-catchable, the top three (no answer, missing answer value, made-up ERR_INTERNAL) are worth up to ~7.7; terra's deficit is giving up with ERR_INTERNAL and not writing.
 - [What is our core strategy, and how does it differ from published agents?](0009-our-differentiating-strategy.md): luna proposes, code decides; attack order answer guarantee → answer shape → search → scope → outcome; no coding-agent wrapper, scanners, classifiers or multi-phase pipelines.
 - [Should the agent harness be built on Pydantic AI, and in which step style?](0011-pydantic-ai-prototype.md): yes, style b (native tools, Responses API), pinned 2.74.0; prototype scored 32.7/43 (≈76%) at $0.05/run vs baseline 26.1.
-- [How does every trial end with a deliberate answer?](0012-answer-guarantee.md): retry capped replies with lower reasoning effort, forced "report now" call, ERR_INTERNAL only after a real tool error, step-limit warning; keep the 4096 cap.
+- [How does every trial end with a deliberate answer?](0012-answer-guarantee.md): retry capped replies with lower reasoning effort, forced "report now" call, ERR_INTERNAL only after a real tool error, step-limit warning; cap later raised to 8192.
 - [How is the final answer's value, format and references produced?](0013-answer-shape.md): refs = model refs ∪ files read/changed/hit, as bare paths; typed `answer` vs `summary`; read every record the answer depends on.
 - [How does the agent search and count without silently missing results?](0016-complete-search.md): in-memory vault copy (≤~500 files, else lazy) doubling as shadow vault; uncapped search with explicit truncation markers, `count`, path-substring `find`, runtime `date` tool.
+- [How does the harness keep side effects inside the task's scope?](0015-side-effect-scope.md): stage changes in the copy, apply only after an accepted OK answer; deletes need a verified quoted instruction; diff review step; cap 8192.
 
 ## Not yet specified
 

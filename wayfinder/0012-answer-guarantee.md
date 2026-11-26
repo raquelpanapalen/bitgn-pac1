@@ -23,6 +23,6 @@ already answered 129/129 trials with no made-up ERR_INTERNAL.
 3. **OUTCOME_ERR_INTERNAL only when a tool error happened in the trial;** otherwise code rejects it
    with "no error happened; continue the task", at most twice per trial.
 4. **Step limit:** warn the model with 5 steps left; at the limit, force the "report now" call.
-5. **Keep the 4096 output cap.** A higher cap is allowed by the rules, but the sample's 16384 still
+5. **Keep the 4096 output cap** (later raised to 8192 in How does the harness keep side effects inside the task's scope?). A higher cap is allowed by the rules, but the sample's 16384 still
    failed (luna's runaways don't converge) and each runaway costs ~30 s at 4096. Luna's default
    reasoning effort (low vs medium) is a separate experiment under the evaluation protocol.

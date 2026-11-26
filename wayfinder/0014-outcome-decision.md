@@ -4,7 +4,7 @@ title: How does the agent choose the outcome?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [9]
-assignee:
+assignee: claude
 status: open
 ---
 
