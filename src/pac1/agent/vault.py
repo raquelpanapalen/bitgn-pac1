@@ -84,6 +84,10 @@ class Vault:
 
     # --- reading ------------------------------------------------------------------
 
+    def existed_or_exists(self, path: str) -> bool:
+        p = clean(path)
+        return p in self.paths or p in self._all_paths or p in self.dirs
+
     def exists(self, path: str) -> bool:
         p = clean(path)
         return p in self.paths or p in self.dirs
@@ -217,9 +221,9 @@ class Vault:
     def net_ops(self) -> list[Op]:
         """The staged changes reduced to their net effect, so each file is written at most once.
 
-        A file written several times gets one write with its final content (a single write is
-        replayed as staged, to keep the runtime's own semantics); a file created and then deleted
-        gets nothing. Moves keep exact replay order.
+        Every written file gets one whole-file write with its final content from the copy, so the
+        real file equals what the agent saw; a file created and then deleted gets nothing. Moves keep
+        exact replay order.
         """
         if any(op.kind == "move" for op in self.ops):
             return list(self.ops)
@@ -231,11 +235,9 @@ class Vault:
         for p, ops in writes.items():
             if p not in self.paths:
                 continue  # written, then deleted
-            if len(ops) == 1:
-                out.append(ops[0])
-            else:
-                req = WriteRequest(path=ops[-1].request.path, content=self.files[p])
-                out.append(Op("write", req, f"write {p} (net of {len(ops)} writes)"))
+            # always the full final content from the copy, so the real file equals what the agent saw
+            req = WriteRequest(path=ops[-1].request.path, content=self.files[p])
+            out.append(Op("write", req, ops[0].summary if len(ops) == 1 else f"write {p} (net of {len(ops)} writes)"))
         for op in self.ops:
             if op.kind == "delete" and clean(op.request.path) in self._all_paths:
                 out.append(op)  # deleting a file that existed before the trial

@@ -16,7 +16,7 @@ class TrialDeps:
     today: date
     messages: list = field(default_factory=list)      # MessageFacts for each inbox message
     seen: set[str] = field(default_factory=set)      # listed, found, searched or read
-    read: set[str] = field(default_factory=lambda: {"AGENTS.md"})
+    read: set[str] = field(default_factory=set)       # files read (incl. rules files shown up front)
     hits: set[str] = field(default_factory=set)      # files returned by search/find/count
     tool_errors: int = 0
     effort: int = 0                                  # index into settings.EFFORTS
@@ -29,6 +29,7 @@ class TrialDeps:
     staged_at_review: int = 0
     empty_checked: bool = False
     code_checked: bool = False
+    format_checked: bool = False
     checks: list = field(default_factory=list)       # answer checks that ran, for the record
 
 

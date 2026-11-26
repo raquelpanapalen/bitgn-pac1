@@ -17,11 +17,26 @@ def _plain(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
+def keep_file_ending(vault, path: str, content: str, start_line: int) -> str:
+    """A whole-file rewrite of an existing file keeps that file's ending (final newline or not):
+    incidental whitespace changes are never intended."""
+    p = norm(path)
+    if start_line or p not in vault.paths:
+        return content
+    old = vault.files.get(p) or ""
+    if old and not old.endswith("\n") and content.endswith("\n") and old.rstrip("\n") in content:
+        return content.rstrip("\n")
+    if old.endswith("\n") and content and not content.endswith("\n"):
+        return content + "\n"
+    return content
+
+
 @write_tools.tool
 def write(ctx: RunContext[TrialDeps], path: str, content: str, start_line: int = 0,
           end_line: int = 0) -> str:
     """Stage writing a file (whole file, or replace a 1-based inclusive line range)."""
     what = f"write {path}" + (f" lines {start_line}-{end_line or 'end'}" if start_line else "")
+    content = keep_file_ending(ctx.deps.vault, path, content, start_line)
     req = WriteRequest(path=path, content=content, start_line=start_line, end_line=end_line)
     ctx.deps.vault.stage(Op("write", req, what))
     ctx.deps.seen.add(norm(path))

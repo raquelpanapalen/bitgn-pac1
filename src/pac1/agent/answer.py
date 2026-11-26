@@ -1,10 +1,12 @@
 """The final answer: what the model reports, what code checks, what BitGN receives."""
 
+import json
 import re
 from datetime import timedelta
 from typing import Literal
 
 from bitgn.vm.pcm_pb2 import AnswerRequest, Outcome as OutcomeCode
+import yaml
 from pydantic import BaseModel
 from pydantic_ai import Agent, ModelRetry, RunContext
 
@@ -87,6 +89,28 @@ def consumed_listed_code(deps: TrialDeps):
     return None
 
 
+def format_errors(deps: TrialDeps) -> list[str]:
+    """Staged JSON files and markdown frontmatter that do not parse (format-level, any workspace)."""
+    errors = []
+    for p in sorted(deps.vault.changed_paths()):
+        content = deps.vault.files.get(p)
+        if content is None:
+            continue
+        try:
+            if p.endswith(".json"):
+                json.loads(content)
+            elif p.endswith((".yaml", ".yml")):
+                yaml.safe_load(content)
+            elif p.endswith(".md") and content.startswith("---"):
+                end = content.find("\n---", 3)
+                if end == -1:
+                    raise ValueError("frontmatter has no closing '---' line")
+                yaml.safe_load(content[3:end])
+        except (ValueError, yaml.YAMLError) as exc:
+            errors.append(f"{p}: {str(exc).splitlines()[0][:200]}")
+    return errors
+
+
 def add_answer_checks(agent: Agent) -> None:
     @agent.output_validator
     def check_answer(ctx: RunContext[TrialDeps], out: Answer) -> Answer:
@@ -115,6 +139,14 @@ def add_answer_checks(agent: Agent) -> None:
             raise ModelRetry("Your review dropped every staged change, so the vault will not change. Confirm "
                              "the task requires no change; if it does require changes, stage them again. "
                              "Then give your final answer again.")
+        if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.format_checked:
+            errors = format_errors(deps)
+            if errors:
+                deps.format_checked = True
+                deps.checks.append({"format": errors})
+                raise ModelRetry("These staged files would not parse, so they are invalid records:\n"
+                                 + "\n".join(errors) + "\nFix them (e.g. quote YAML values that contain "
+                                 "': ' such as subject: \"Re: ...\") and give your final answer again.")
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.diff_reviewed:
             deps.diff_reviewed = True
             deps.staged_at_review = len(deps.vault.ops)
@@ -154,4 +186,7 @@ def to_request(ans: Answer, deps: TrialDeps, changed: set[str]) -> AnswerRequest
     """Message = the exact value if one was asked, else the summary; refs built by code."""
     refs = sorted({norm(r) for r in ans.grounding_refs} | deps.read | changed | deps.hits)
     message = ans.answer.strip() or ans.summary.strip()
+    lines = [x.strip() for x in message.splitlines() if x.strip()]
+    if lines and all(x.startswith("/") and deps.vault.existed_or_exists(x.lstrip("/")) for x in lines):
+        message = "\n".join(x.lstrip("/") for x in lines)  # paths in the workspace's own (relative) form
     return AnswerRequest(message=message, outcome=OutcomeCode.Value(ans.outcome), refs=refs)
