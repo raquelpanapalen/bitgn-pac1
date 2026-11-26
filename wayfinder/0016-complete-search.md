@@ -4,7 +4,7 @@ title: How does the agent search and count without silently missing results?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [9]
-assignee:
+assignee: claude
 status: open
 ---
 

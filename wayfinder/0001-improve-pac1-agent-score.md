@@ -56,6 +56,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [What is our core strategy, and how does it differ from published agents?](0009-our-differentiating-strategy.md): luna proposes, code decides; attack order answer guarantee → answer shape → search → scope → outcome; no coding-agent wrapper, scanners, classifiers or multi-phase pipelines.
 - [Should the agent harness be built on Pydantic AI, and in which step style?](0011-pydantic-ai-prototype.md): yes, style b (native tools, Responses API), pinned 2.74.0; prototype scored 32.7/43 (≈76%) at $0.05/run vs baseline 26.1.
 - [How does every trial end with a deliberate answer?](0012-answer-guarantee.md): retry capped replies with lower reasoning effort, forced "report now" call, ERR_INTERNAL only after a real tool error, step-limit warning; keep the 4096 cap.
+- [How is the final answer's value, format and references produced?](0013-answer-shape.md): refs = model refs ∪ files read/changed/hit, as bare paths; typed `answer` vs `summary`; read every record the answer depends on.
 
 ## Not yet specified
 
