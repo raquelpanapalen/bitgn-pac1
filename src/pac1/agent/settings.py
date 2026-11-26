@@ -8,4 +8,3 @@ EFFORTS = ["medium", "low", "none"]  # reasoning effort; lowered after a capped 
 MAX_ERR_INTERNAL_REJECTS = 2   # times an unjustified OUTCOME_ERR_INTERNAL is sent back
 SHOW_MATCHES = 50              # search/find results shown before an explicit truncation marker
 ESCALATE_MODEL = ""   # e.g. "gpt-6.1-terra": re-solves a non-OK answer from the untouched copy (off: experiment 7 rejected)
-CHECK_MODEL = "openai-decisions:gpt-6-luna"  # fast yes/no checks on the final answer ("" = off)

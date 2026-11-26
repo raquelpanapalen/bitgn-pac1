@@ -24,7 +24,6 @@ def scripted(steps):
 
 def test_agent_stages_reviews_and_guards_outcome(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    monkeypatch.setattr("pac1.agent.answer.CHECK_MODEL", "")  # stay offline
     vault = Vault(FakeVM({"AGENTS.md": "rules\n", "notes/a.md": "remove me\n", "notes/b.md": "keep\n"}))
     deps = TrialDeps(vm=vault.vm, vault=vault, task_text="Remove notes/a.md, keep the rest", today=date(2032, 8, 1))
     final = {"answer": "", "summary": "removed a.md", "grounding_refs": ["/notes/a.md:1"]}
