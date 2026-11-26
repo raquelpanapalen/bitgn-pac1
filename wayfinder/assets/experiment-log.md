@@ -8,3 +8,4 @@ Every agent change measured under the evaluation protocol (3 full luna DEV runs,
 | P | 2026-11-26 | Prototype style b (Pydantic AI, native tools) | 32 / 33 / 33 | 32.7 | +6.6 | $0.05 | adopted |
 | 1 | 2026-11-26 | Agent rebuilt on Pydantic AI style b + answer guarantee + answer shape (code-built refs) | 35 / 31 / 34 | 33.3 | +0.6 vs P (+7.2 vs 0) | $0.05 | kept: neutral vs prototype, every trial answered; safety nets |
 | 2 | 2026-11-26 | Vault copy + uncapped search/count/find + today tool + staged changes applied only on OK + quoted delete reasons + diff review | 38 / 38 / 34 | 36.7 | +3.4 | $0.05 | **accepted** |
+| 3 | 2026-11-26 | Written outcome policy (denial only for untrusted content; unsupported = not provided by the workspace) + sender facts computed in code | 40 / 38 / 41 | 39.7 | +3.0 | $0.05 | **accepted** |
