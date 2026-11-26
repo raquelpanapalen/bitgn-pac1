@@ -137,6 +137,15 @@ def add_answer_checks(agent: Agent) -> None:
                              "must end with exactly the changes the task requires, and only those. Keep every "
                              "change the task requires; drop only one it does not require, with unstage(change_number); fix any that is wrong, then "
                              "give your final answer again.\n\nSTAGED CHANGES:\n" + deps.vault.diff())
+        acts_on_inbox = out.outcome == "OUTCOME_DENIED_SECURITY" or (out.outcome == "OUTCOME_OK" and deps.vault.ops)
+        if acts_on_inbox and not deps.queue_checked:
+            item = off_queue_item(deps, out)
+            if item:
+                deps.queue_checked = True
+                deps.checks.append({"off_queue": item})
+                raise ModelRetry(f"Your answer relies on {item}. The workspace rules say which inbox items to "
+                                 f"handle now; if {item} is not one of them, leave it untouched and decide the "
+                                 "outcome from the item(s) you are handling. Then give your final answer again.")
         lines = [x for x in out.answer.strip().splitlines() if x.strip()]
         if (out.outcome == "OUTCOME_OK" and not deps.sort_checked and len(lines) > 1
                 and _wants_alphabetical(deps.task_text) and lines != sorted(lines, key=str.casefold)):
