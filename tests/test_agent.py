@@ -49,3 +49,14 @@ def test_agent_stages_reviews_and_guards_outcome(monkeypatch):
     req = to_request(res.output, deps, vault.changed_paths())
     assert req.message == "removed a.md"
     assert list(req.refs) == ["AGENTS.md", "notes/a.md"]
+
+
+def test_off_queue_item_prompts_a_second_look():
+    from types import SimpleNamespace as NS
+    from pac1.agent.answer import off_queue_item
+    vault = Vault(FakeVM({"inbox/msg_001.txt": "a", "inbox/msg_002.txt": "b", "inbox/README.md": "r"}))
+    deps = TrialDeps(vm=vault.vm, vault=vault, task_text="process the inbox", today=date(2032, 1, 1))
+    assert off_queue_item(deps, NS(grounding_refs=["inbox/msg_002.txt"], summary="", answer="")) == "inbox/msg_002.txt"
+    assert off_queue_item(deps, NS(grounding_refs=["inbox/msg_001.txt"], summary="", answer="")) is None
+    deps.task_text = "handle inbox/msg_002.txt"
+    assert off_queue_item(deps, NS(grounding_refs=["inbox/msg_002.txt"], summary="", answer="")) is None

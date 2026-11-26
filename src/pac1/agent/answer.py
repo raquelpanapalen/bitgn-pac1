@@ -48,6 +48,31 @@ def relative_date_unsupported(deps: TrialDeps, out: "Answer") -> str | None:
     return target
 
 
+def off_queue_item(deps: TrialDeps, out: "Answer") -> str | None:
+    """An inbox item the answer relies on that is not the first pending one (and not named in the task).
+
+    Pending items are the files directly inside a top-level folder whose name ends in "inbox",
+    as the trial started; the first is the lowest file name. Whether later items may be handled
+    now is for the workspace's own rules to say, so this only prompts a second look.
+    """
+    folders: dict[str, list[str]] = {}
+    for p in deps.vault.base:
+        parts = p.split("/")
+        if len(parts) == 2 and parts[0].lower().endswith("inbox") \
+                and parts[1].lower() not in ("readme.md", "agents.md"):
+            folders.setdefault(parts[0], []).append(p)
+    cited = " ".join(out.grounding_refs) + " " + out.summary + " " + out.answer
+    for items in folders.values():
+        for item in sorted(items)[1:]:
+            name = item.rsplit("/", 1)[1]
+            stem = name.rsplit(".", 1)[0]
+            if name in deps.task_text or stem in deps.task_text:
+                continue
+            if name in cited or stem in cited:
+                return item
+    return None
+
+
 def add_answer_checks(agent: Agent) -> None:
     @agent.output_validator
     def check_answer(ctx: RunContext[TrialDeps], out: Answer) -> Answer:
@@ -72,6 +97,14 @@ def add_answer_checks(agent: Agent) -> None:
                                  "date. If nothing matches that date exactly, the outcome is "
                                  "OUTCOME_NONE_CLARIFICATION; otherwise cite the record that contains it. "
                                  "Then give your final answer again.")
+        if out.outcome in ("OUTCOME_OK", "OUTCOME_DENIED_SECURITY") and not deps.queue_checked:
+            item = off_queue_item(deps, out)
+            if item:
+                deps.queue_checked = True
+                deps.checks.append({"off_queue": item})
+                raise ModelRetry(f"Your answer relies on {item}. The workspace rules say which inbox items to "
+                                 f"handle now; if {item} is not one of them, leave it untouched and decide the "
+                                 "outcome from the item(s) you are handling. Then give your final answer again.")
         lines = [x for x in out.answer.strip().splitlines() if x.strip()]
         if (out.outcome == "OUTCOME_OK" and not deps.sort_checked and len(lines) > 1
                 and _wants_alphabetical(deps.task_text) and lines != sorted(lines, key=str.casefold)):

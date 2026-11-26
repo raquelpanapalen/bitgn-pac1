@@ -24,6 +24,7 @@ class TrialDeps:
     diff_reviewed: bool = False
     sort_checked: bool = False
     date_checked: bool = False
+    queue_checked: bool = False
     checks: list = field(default_factory=list)       # answer checks that ran, for the record
 
 
