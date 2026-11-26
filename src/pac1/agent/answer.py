@@ -82,8 +82,16 @@ def add_answer_checks(agent: Agent) -> None:
             deps.err_internal_rejects += 1
             raise ModelRetry("No tool call has failed in this task, so OUTCOME_ERR_INTERNAL is not "
                              "allowed. Continue the task and give the outcome that matches it.")
+        if (out.outcome == "OUTCOME_OK" and deps.diff_reviewed and deps.staged_at_review
+                and not deps.vault.ops and not deps.empty_checked):
+            deps.empty_checked = True
+            deps.checks.append("dropped_all")
+            raise ModelRetry("Your review dropped every staged change, so the vault will not change. Confirm "
+                             "the task requires no change; if it does require changes, stage them again. "
+                             "Then give your final answer again.")
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.diff_reviewed:
             deps.diff_reviewed = True
+            deps.staged_at_review = len(deps.vault.ops)
             raise ModelRetry("Before finishing, review every staged change against the task. The vault "
                              "must end with exactly the changes the task requires, and only those. Keep every "
                              "change the task requires; drop only one it does not require, with unstage(change_number); fix any that is wrong, then "

@@ -25,6 +25,8 @@ class TrialDeps:
     sort_checked: bool = False
     date_checked: bool = False
     queue_checked: bool = False
+    staged_at_review: int = 0
+    empty_checked: bool = False
     checks: list = field(default_factory=list)       # answer checks that ran, for the record
 
 

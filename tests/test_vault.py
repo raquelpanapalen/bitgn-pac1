@@ -70,7 +70,7 @@ def test_staged_changes_apply_only_on_request(vault):
     assert vault.read("outbox/1.json") == "{}"
     assert not vault.exists("AGENTS.md")
     assert vault.vm.calls == []                # nothing touched the real vault yet
-    vault.unstage(1)                           # drop the delete
+    vault.unstage(2)                           # drop the delete (change #2)
     assert vault.exists("AGENTS.md")
     assert vault.apply() == []
     assert vault.vm.calls == [("write", "outbox/1.json")]
@@ -97,3 +97,14 @@ def test_net_ops_write_each_file_once(vault):
     vault.stage(Op("delete", DeleteRequest(path="AGENTS.md"), "d2"))   # existed before: deleted
     assert vault.apply() == []
     assert vault.vm.calls == [("write", "outbox/1.json"), ("delete", "AGENTS.md")]
+
+
+def test_unstage_numbers_stay_stable(vault):
+    for i in range(3):
+        vault.stage(Op("write", WriteRequest(path=f"n{i}.md", content="x"), f"w{i}"))
+    vault.unstage(1)
+    vault.unstage(2)                           # still #2, not renumbered to #1
+    assert [op.num for op in vault.ops] == [3]
+    assert vault.diff().startswith("#3 w2")
+    with pytest.raises(VaultError):
+        vault.unstage(1)

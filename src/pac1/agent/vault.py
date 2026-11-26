@@ -35,6 +35,7 @@ class Op:
     kind: str            # write | delete | mkdir | move
     request: Message     # the runtime request to replay (WriteRequest, DeleteRequest, ...)
     summary: str
+    num: int = 0         # stable change number shown to the model; never reused in a trial
 
 
 class Vault:
@@ -44,6 +45,7 @@ class Vault:
         self.base_dirs: set[str] = set()
         self.complete = True
         self.ops: list[Op] = []
+        self._next_num = 1
         self._load()
         self._rebuild()
 
@@ -141,6 +143,8 @@ class Vault:
 
     def stage(self, op: Op) -> None:
         self._apply_local(op)
+        op.num = self._next_num
+        self._next_num += 1
         self.ops.append(op)
 
     def reset(self) -> None:
@@ -148,12 +152,14 @@ class Vault:
         self.ops.clear()
         self._rebuild()
 
-    def unstage(self, index: int) -> Op:
-        if not 0 <= index < len(self.ops):
-            raise VaultError(f"no staged change #{index + 1}")
-        op = self.ops.pop(index)
-        self._rebuild()
-        return op
+    def unstage(self, number: int) -> Op:
+        """Drop the staged change with this number. Numbers stay stable after a drop."""
+        for i, op in enumerate(self.ops):
+            if op.num == number:
+                self.ops.pop(i)
+                self._rebuild()
+                return op
+        raise VaultError(f"no staged change #{number} (still staged: {[op.num for op in self.ops] or 'none'})")
 
     def _apply_local(self, op: Op) -> None:
         r = op.request
@@ -196,8 +202,8 @@ class Vault:
         if not self.ops:
             return "(no staged changes)"
         out = []
-        for i, op in enumerate(self.ops, 1):
-            out.append(f"#{i} {op.summary}")
+        for op in self.ops:
+            out.append(f"#{op.num} {op.summary}")
             if op.kind == "write":
                 p = clean(op.request.path)
                 before = self.base.get(p, "").splitlines()

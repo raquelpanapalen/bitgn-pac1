@@ -60,6 +60,6 @@ def move(ctx: RunContext[TrialDeps], from_name: str, to_name: str) -> str:
 
 @write_tools.tool
 def unstage(ctx: RunContext[TrialDeps], change_number: int) -> str:
-    """Drop a staged change by its number in the staged-changes list."""
-    op = vault_call(lambda: ctx.deps.vault.unstage(change_number - 1))
+    """Drop a staged change by its #number in the staged-changes list (numbers stay the same after a drop)."""
+    op = vault_call(lambda: ctx.deps.vault.unstage(change_number))
     return f"dropped: {op.summary}\nremaining:\n{ctx.deps.vault.diff()}"
