@@ -24,8 +24,9 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   agent and harness generalise — fixes stay general rules, PROD shows where generality is
   missing.
 - **Phase 2 goal (user, 2026-11-26): keep DEV at ~99% and raise PROD to 99%.** Every change is a
-  general rule or code expected to hold on unseen workspaces; measured on DEV (6 runs, mean must stay
-  ≥42.0) and PROD (2 runs, must rise). A change that only helps one set is treated as suspect.
+  general rule or code expected to hold on unseen workspaces; measured on DEV (2 runs, mean must stay
+  about ≥42) and PROD (2 runs, must clearly rise) — from experiment 21 on (user, 2026-11-26: fewer runs,
+  faster iterations; ±1 task is noise at 2 runs). A change that only helps one set is treated as suspect.
 - **Phase 2 started (user, 2026-11-26):** after milestone 2 (PROD fell while DEV rose), PROD per-task
   feedback is opened for analysis; improvements must target generalisation, not PROD tasks.
 - **Optimise for PROD, not DEV.** A change is accepted only if it explains a failure
