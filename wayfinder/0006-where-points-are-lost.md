@@ -4,7 +4,7 @@ title: Where are points lost?
 labels: wayfinder:research
 parent: 1
 blocked_by: [5]
-assignee:
+assignee: claude
 status: open
 ---
 

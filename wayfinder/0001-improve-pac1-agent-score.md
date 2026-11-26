@@ -48,6 +48,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [How do the best public PAC1 agents work?](0004-best-public-pac1-agents.md): blind winners scored 87–92 on the PROD Hall of Fame with code-enforced verification and runtime-tracked refs; wrapping Codex CLI with hand-tuned DEV rules is the crowded path; DEV perfection doesn't transfer (43/43 → 70/104).
 - [Record every run](0002-record-every-run.md): runs are recorded under `runs/`; luna t01 costs ~$0.005 (full run ~$0.25), luna's replies run away on ~12% of calls, and BitGN's server logs aren't exposed.
 - [What can Pydantic AI do for our agent harness?](0010-pydantic-ai-capabilities.md): its hooks, deps, output validators and batched calls fit the tight harness; risks are release churn, Responses API needed for native tools on luna, and defaults that end trials.
+- [Baseline runs](0005-baseline-runs.md): luna ≈61% (±1) at ~$0.11/run, terra ≈41% at ~$0.63/run; 5 tasks always fail, many tasks flip between runs.
 
 ## Not yet specified
 
