@@ -1,4 +1,4 @@
-"""Structured-output schema: the tools the model can call, and the NextStep envelope."""
+"""Runtime request shapes, used to call the PCM runtime and to render results."""
 
 from typing import Annotated, List, Literal, Union
 
@@ -12,14 +12,6 @@ Outcome = Literal[
     "OUTCOME_NONE_UNSUPPORTED",
     "OUTCOME_ERR_INTERNAL",
 ]
-
-
-class ReportTaskCompletion(BaseModel):
-    tool: Literal["report_completion"]
-    completed_steps_laconic: List[str]
-    message: str
-    grounding_refs: List[str] = Field(default_factory=list)
-    outcome: Outcome
 
 
 class Req_Tree(BaseModel):
@@ -88,27 +80,3 @@ class Req_Move(BaseModel):
     tool: Literal["move"]
     from_name: str
     to_name: str
-
-
-class NextStep(BaseModel):
-    current_state: str
-    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(5)] = Field(
-        ...,
-        description="briefly explain the next useful steps",
-    )
-    task_completed: bool
-    # `report_completion` ends the loop locally and is sent to the runtime as
-    # an AnswerRequest; EndTrial grades the events the harness persisted.
-    function: Union[
-        ReportTaskCompletion,
-        Req_Context,
-        Req_Tree,
-        Req_Find,
-        Req_Search,
-        Req_List,
-        Req_Read,
-        Req_Write,
-        Req_Delete,
-        Req_MkDir,
-        Req_Move,
-    ] = Field(..., description="execute the first remaining step")

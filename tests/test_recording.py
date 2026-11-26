@@ -1,7 +1,7 @@
 import json
 
 from pac1 import recorder
-from pac1.agent.llm import Attempt
+from types import SimpleNamespace
 from pac1.pricing import cost_usd
 
 
@@ -15,8 +15,9 @@ def test_trial_record_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(recorder, "RUNS_DIR", tmp_path)
     run = recorder.RunRecorder("run-1", "bitgn/pac1-dev", "gpt-6-luna", "sys", ["t01"])
     trial = run.trial("t01", "trial-1", "do it")
-    trial.add_attempts([Attempt(elapsed_ms=5, prompt_tokens=100, cached_tokens=40, completion_tokens=10, cost_usd=0.001),
-                        Attempt(elapsed_ms=5, error="hit cap")])
+    attempt = dict(prompt_tokens=0, cached_tokens=0, completion_tokens=0, reasoning_tokens=0, cost_usd=None, error=None)
+    trial.add_attempts([SimpleNamespace(**{**attempt, "prompt_tokens": 100, "cached_tokens": 40, "completion_tokens": 10, "cost_usd": 0.001}),
+                        SimpleNamespace(**{**attempt, "error": "hit cap"})])
     trial.finish("answered")
     run.write_summary()
 

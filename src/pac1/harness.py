@@ -23,11 +23,11 @@ from google.protobuf.json_format import MessageToDict
 
 from pac1 import term
 from pac1.agent import run_agent
-from pac1.agent.loop import system_prompt
+from pac1.agent.core import system_prompt
 from pac1.config import Settings
 from pac1.recorder import RunRecorder
 
-RUN_NAME = "SGR NextStep Sample"
+RUN_NAME = "pac1 luna-proposes-code-decides"
 
 
 def _print_results(result, played: set[str]) -> None:

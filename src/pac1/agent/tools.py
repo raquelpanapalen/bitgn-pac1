@@ -20,7 +20,6 @@ from bitgn.vm.pcm_pb2 import (
 from pydantic import BaseModel
 
 from pac1.agent.schema import (
-    ReportTaskCompletion,
     Req_Context,
     Req_Delete,
     Req_Find,
@@ -62,10 +61,6 @@ HANDLERS: dict[type[BaseModel], Handler] = {
     Req_Delete: lambda vm, c: vm.delete(DeleteRequest(path=c.path)),
     Req_MkDir: lambda vm, c: vm.mk_dir(MkDirRequest(path=c.path)),
     Req_Move: lambda vm, c: vm.move(MoveRequest(from_name=c.from_name, to_name=c.to_name)),
-    # PAC1 grading consumes the recorded outcome, so the agent must pick one explicitly.
-    ReportTaskCompletion: lambda vm, c: vm.answer(
-        AnswerRequest(message=c.message, outcome=OUTCOME_BY_NAME[c.outcome], refs=c.grounding_refs)
-    ),
 }
 
 

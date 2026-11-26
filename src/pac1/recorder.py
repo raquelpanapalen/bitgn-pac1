@@ -85,7 +85,7 @@ class TrialRecorder:
             self.stats["cost_usd"] += a.cost_usd or 0.0
 
     def finish(self, end_reason: str, **data) -> None:
-        """end_reason: answered | answer_failed | step_limit | parse_failure | exception."""
+        """end_reason: answered | reported_now | answer_failed | exception."""
         self.stats["end_reason"] = end_reason
         self.stats["duration_sec"] = round(time.time() - self.started, 2)
         self.event("trial_end", end_reason=end_reason, stats=self.stats, **data)
