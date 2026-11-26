@@ -17,6 +17,12 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - Domain: BitGN PAC1 benchmark. Vocabulary lives in [GLOSSARY.md](../GLOSSARY.md);
   challenge rules summarised in the [DEV task inventory](assets/dev-task-inventory.md).
 - Skills: `grilling` + `domain-modeling` for grilling tickets, `research` for research tickets.
+- **Overall goal (user, 2026-11-26): a harness and agent as efficient as possible while
+  generalising as much as possible** — to unseen tasks in general, not only DEV and PROD.
+- **Phases (user, 2026-11-26):** (1) PROD stays held out (totals only) until DEV is a
+  consistent 100% with general rules; (2) then check PROD and use it as a guide to make the
+  agent and harness generalise — fixes stay general rules, PROD shows where generality is
+  missing.
 - **Optimise for PROD, not DEV.** A change is accepted only if it explains a failure
   class across tasks; no rules keyed to a specific DEV task or its task hint.
 - **Differ from published solutions where possible.** Published agents are evidence
