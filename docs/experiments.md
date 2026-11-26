@@ -13,7 +13,8 @@ on https://bitgn.com/me/runs.
 | BitGN sample agent (baseline) | gpt-6.1-terra | 17.5 / 43 (40.7%) | — | $0.63 |
 | Our agent at milestone 1 (experiment 3) | gpt-6-luna | 39.7 / 43 (92.2%) | **87 / 104 (83.7%)** | $0.05 |
 | Our agent after experiment 6 | gpt-6-luna | 41.0 / 43 (95.3%) | not re-measured yet | $0.045 |
-| Our agent after experiment 13 | gpt-6-luna | **42.2 / 43 (98.1%)** | not re-measured yet | $0.044 |
+| Our agent after experiment 13 | gpt-6-luna | 42.2 / 43 (98.1%) | — | $0.044 |
+| Our agent after experiment 18 (milestone 2) | gpt-6-luna | **42.7 / 43 (99.2%)** | 81 / 104 (77.9%) — down | $0.046 |
 
 Total model spend for everything below: about $5.55 (63 recorded runs: $5.21,
 plus offline judge tests and early smoke tests).

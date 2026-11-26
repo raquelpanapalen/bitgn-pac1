@@ -48,3 +48,9 @@ Efficiency changes are accepted if the mean is at most 1 task below the current 
 ## Phase 1 closed (2026-11-26)
 
 Stopped after experiment 18 (user decision): DEV 42.7/43 (99.2%) mean, 4 of 6 runs perfect, no systematic failure class left; the remaining misses are rare and scattered. A consistent 43/43 every run would need ~99.8% reliability on every task, and further DEV-specific rules would risk overfitting. Next: milestone 2 on PROD (totals only), then phase 2 (generalisation, PROD as guide).
+
+## Milestone 2 (2026-11-26, code at experiment 18, `83fc362`)
+
+| Benchmark | Model | Runs | Mean | Cost/run | Notes |
+|---|---|---|---|---|---|
+| PROD (104 tasks) | gpt-6-luna | 79 / 83 of 104 (`run-22x6uaLju1SC8yLEX1whDFvj3`, `run-22x6wXu63EfeXZGnWhp4xX6nN`) | **77.9%** | $0.19 | **down from milestone 1's 83.7%** while DEV rose 92.2% → 99.2%. All trials answered, no ERR_INTERNAL, no exceptions: the loss is judgement and DEV-shaped assumptions. Experiments 6–18 overfitted to DEV. PROD per-task feedback is now opened (phase 2) to guide generalisation; analysis in `wayfinder/assets/generalisation-review-2026-11-26.md` |
