@@ -4,7 +4,7 @@ title: What is our core strategy, and how does it differ from published agents?
 labels: wayfinder:grilling
 parent: 1
 blocked_by: [4, 6]
-assignee:
+assignee: claude
 status: open
 ---
 

@@ -4,7 +4,7 @@ title: Should the agent harness be built on Pydantic AI, and in which step style
 labels: wayfinder:prototype
 parent: 1
 blocked_by: [5, 10]
-assignee:
+assignee: claude
 status: open
 ---
 
