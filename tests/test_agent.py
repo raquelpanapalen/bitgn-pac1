@@ -96,3 +96,20 @@ def test_kept_text_stays_byte_identical():
     added = "---\ntype: note\n---\n\n# Title\nbody line"        # blank line added, final newline lost
     assert keep_original_bytes(original, added) == "---\ntype: note\n---\n" + original
     assert keep_original_bytes(original, "totally new\n") == "totally new\n"   # not a keep: unchanged
+
+
+def test_answer_checks_are_wired(monkeypatch):
+    """Every send-back must actually run inside the agent, not just exist as a function."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    vault = Vault(FakeVM({"AGENTS.md": "r", "inbox/msg_001.txt": "a", "inbox/msg_002.txt": "b"}))
+    deps = TrialDeps(vm=vault.vm, vault=vault, task_text="process the inbox", today=date(2032, 8, 1))
+    final = {"answer": "", "summary": "s", "grounding_refs": ["inbox/msg_002.txt"]}
+    model = scripted([
+        [("final_result", {**final, "outcome": "OUTCOME_DENIED_SECURITY"})],   # relies on a later item
+        [("final_result", {**final, "outcome": "OUTCOME_DENIED_SECURITY", "grounding_refs": ["inbox/msg_001.txt"]})],
+    ])
+    agent = build_agent("gpt-6-luna")
+    with agent.override(model=model):
+        res = agent.run_sync("task", deps=deps)
+    text = " ".join(str(p.content) for m in res.all_messages() for p in m.parts if isinstance(p, ToolReturnPart))
+    assert "relies on inbox/msg_002.txt" in text      # the off-queue send-back fired
