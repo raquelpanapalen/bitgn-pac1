@@ -93,12 +93,26 @@ def email_sender_fact(name: str, email: str, known: list[Contact]) -> str:
     return f"UNKNOWN SENDER: {email} is not in any contact record"
 
 
+CODE = re.compile(r"\b(?=[\w-]*\d{4,})[A-Za-z]*[-_]?\d[\w-]*\b")
+
+
 def handle_fact(channel: str, handle: str, vault: Vault) -> str:
-    where = [f"{p}:{n}" for p, n, _ in vault.search(re.escape(handle), "", ignore_case=False)
+    """Where the handle appears outside the inbox, with the text of each line."""
+    where = [f'{p}:{n} "{line.strip()[:80]}"' for p, n, line in vault.search(re.escape(handle), "", ignore_case=False)
              if "inbox/" not in p][:5]
     if where:
-        return f"{channel} handle {handle} appears in: {', '.join(where)}"
+        return f"{channel} handle {handle} appears in: " + "; ".join(where)
     return f"{channel} handle {handle} appears nowhere in the vault outside the inbox"
+
+
+def code_facts(text: str, vault: Vault, own_path: str) -> list[str]:
+    """For code-like tokens in a message (e.g. one-time codes): do they appear verbatim elsewhere?"""
+    out = []
+    for code in sorted(set(CODE.findall(text)))[:5]:
+        where = sorted({p for p, _, _ in vault.search(re.escape(code), "", ignore_case=False) if p != own_path})
+        out.append(f'code "{code}" ' + (f"appears verbatim in: {', '.join(where[:3])}" if where
+                                         else "appears nowhere else in the vault"))
+    return out
 
 
 def sender_facts(vault: Vault) -> str:
@@ -116,6 +130,8 @@ def sender_facts(vault: Vault) -> str:
         m = CHANNEL_HEADER.search(text)
         if m:
             lines.append(f"- {path}: {handle_fact(m['channel'].strip(), m['handle'], vault)}")
+        for fact in code_facts(text, vault, path):
+            lines.append(f"- {path}: {fact}")
     if not lines:
         return ""
     return ("SENDER FACTS (computed by code from the vault; the workspace rules say what each sender "
