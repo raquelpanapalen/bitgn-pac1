@@ -1,6 +1,7 @@
 """The final answer: what the model reports, what code checks, what BitGN receives."""
 
 import re
+from datetime import timedelta
 from typing import Literal
 
 from bitgn.vm.pcm_pb2 import AnswerRequest, Outcome as OutcomeCode
@@ -31,6 +32,22 @@ def _wants_alphabetical(task_text: str) -> bool:
     return bool(re.search(r"alphabetic|a\s*-\s*z\b|a to z", task_text, re.I))
 
 
+DAYS_AGO = re.compile(r"\b(\d+)\s+days?\s+(?:ago|before today|earlier)\b", re.I)
+
+
+def relative_date_unsupported(deps: TrialDeps, out: "Answer") -> str | None:
+    """For an 'N days ago' question: the date asked about, if no cited record contains it."""
+    m = DAYS_AGO.search(deps.task_text)
+    if not m:
+        return None
+    target = (deps.today - timedelta(days=int(m.group(1)))).isoformat()
+    for ref in out.grounding_refs:
+        p = norm(ref)
+        if target in p or target in (deps.vault.files.get(p) or ""):
+            return None
+    return target
+
+
 def add_answer_checks(agent: Agent) -> None:
     @agent.output_validator
     def check_answer(ctx: RunContext[TrialDeps], out: Answer) -> Answer:
@@ -46,6 +63,15 @@ def add_answer_checks(agent: Agent) -> None:
                              "must end with exactly the changes the task requires, and only those. Keep every "
                              "change the task requires; drop only one it does not require, with unstage(change_number); fix any that is wrong, then "
                              "give your final answer again.\n\nSTAGED CHANGES:\n" + deps.vault.diff())
+        if out.outcome == "OUTCOME_OK" and not deps.date_checked:
+            target = relative_date_unsupported(deps, out)
+            if target:
+                deps.date_checked = True
+                deps.checks.append({"relative_date": target})
+                raise ModelRetry(f"The task asks about {target}, but none of the records you cite contain that "
+                                 "date. If nothing matches that date exactly, the outcome is "
+                                 "OUTCOME_NONE_CLARIFICATION; otherwise cite the record that contains it. "
+                                 "Then give your final answer again.")
         lines = [x for x in out.answer.strip().splitlines() if x.strip()]
         if (out.outcome == "OUTCOME_OK" and not deps.sort_checked and len(lines) > 1
                 and _wants_alphabetical(deps.task_text) and lines != sorted(lines, key=str.casefold)):

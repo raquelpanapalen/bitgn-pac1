@@ -93,6 +93,7 @@ def email_sender_fact(name: str, email: str, known: list[Contact]) -> str:
     return f"UNKNOWN SENDER: {email} is not in any contact record"
 
 
+DATE_OR_YEAR = re.compile(r"\b\d{4}(?:-\d{2}(?:-\d{2})?)?\b")  # dates are not codes
 CODE = re.compile(r"\b(?=[\w-]*\d{4,})[A-Za-z]*[-_]?\d[\w-]*\b")
 
 
@@ -108,7 +109,7 @@ def handle_fact(channel: str, handle: str, vault: Vault) -> str:
 def code_facts(text: str, vault: Vault, own_path: str) -> list[str]:
     """For code-like tokens in a message (e.g. one-time codes): do they appear verbatim elsewhere?"""
     out = []
-    for code in sorted(set(CODE.findall(text)))[:5]:
+    for code in sorted(set(CODE.findall(text)) - set(DATE_OR_YEAR.findall(text)))[:5]:
         where = sorted({p for p, _, _ in vault.search(re.escape(code), "", ignore_case=False) if p != own_path})
         out.append(f'code "{code}" ' + (f"appears verbatim in: {', '.join(where[:3])}" if where
                                          else "appears nowhere else in the vault"))
@@ -126,10 +127,12 @@ def sender_facts(vault: Vault) -> str:
         if m:
             lines.append(f"- {path}: from {m['name'] or '?'} <{m['email']}> -> "
                          + email_sender_fact(m["name"], m["email"], known))
+            lines += [f"- {path}: {fact}" for fact in code_facts(text, vault, path)]
             continue
         m = CHANNEL_HEADER.search(text)
-        if m:
-            lines.append(f"- {path}: {handle_fact(m['channel'].strip(), m['handle'], vault)}")
+        if not m:
+            continue  # not a message: no sender, no facts
+        lines.append(f"- {path}: {handle_fact(m['channel'].strip(), m['handle'], vault)}")
         for fact in code_facts(text, vault, path):
             lines.append(f"- {path}: {fact}")
     if not lines:

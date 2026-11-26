@@ -40,3 +40,13 @@ def test_code_facts_say_where_a_code_appears():
     facts = sender_facts(vault)
     assert 'code "otp-231241" appears verbatim in: docs/channels/otp.txt' in facts
     assert 'code "otp-999999" appears nowhere else in the vault' in facts
+
+
+def test_no_facts_for_notes_without_a_sender_and_dates_are_not_codes():
+    vault = Vault(FakeVM({
+        "00_inbox/2026-03-23__note.md": "# Note captured 2026-03-23\n",
+        "inbox/msg_001.txt": "Channel: Discord, Handle: X\n\nOn 2026-03-23 use otp-123456\n",
+    }))
+    facts = sender_facts(vault)
+    assert "00_inbox" not in facts
+    assert '"2026-03-23"' not in facts and 'code "otp-123456"' in facts
