@@ -61,6 +61,7 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [How does the harness keep side effects inside the task's scope?](0015-side-effect-scope.md): stage changes in the copy, apply only after an accepted OK answer; deletes need a verified quoted instruction; diff review step; cap 8192.
 - [How does the agent choose the outcome?](0014-outcome-decision.md): written outcome policy (denial only for untrusted content), not-found ⇒ clarification checked in code, sender facts in code, fresh-context outcome judge measured separately.
 - [Where does gpt-6-luna fall short of terra, and can the harness close it?](0008-main-model.md): luna stays the only agent model; terra = milestone reference and fallback judge candidate.
+- **Milestone 1** ([experiment log](assets/experiment-log.md)): luna 61% → 92% on DEV through experiments 1–3 (judge rejected); PROD 83.7% (target ≥80% met) at $0.18/run; terra on the new loop 95% DEV.
 
 ## Not yet specified
 

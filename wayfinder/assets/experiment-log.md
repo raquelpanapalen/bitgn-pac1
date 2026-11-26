@@ -10,3 +10,12 @@ Every agent change measured under the evaluation protocol (3 full luna DEV runs,
 | 2 | 2026-11-26 | Vault copy + uncapped search/count/find + today tool + staged changes applied only on OK + quoted delete reasons + diff review | 38 / 38 / 34 | 36.7 | +3.4 | $0.05 | **accepted** |
 | 3 | 2026-11-26 | Written outcome policy (denial only for untrusted content; unsupported = not provided by the workspace) + sender facts computed in code | 40 / 38 / 41 | 39.7 | +3.0 | $0.05 | **accepted** |
 | 4 | 2026-11-26 | Separate outcome judge — tested offline on 376 recorded trials (47 wrong outcomes) before any run | luna judge: fixes 19 / breaks 86; Decisions API (gpt-6-luna) best threshold: fixes 9 / breaks 7 | — | ≈0 at best | judge +$0.01–0.02 | **rejected**: a fresh-context reviewer overturns more right outcomes than wrong ones. Decisions API latency 0.28 s vs 2.8 s (≈10×), kept in mind for narrow factual checks |
+
+## Milestone 1 (2026-11-26, code at experiment 3)
+
+Held-out check per the evaluation protocol; only PROD totals were read, no per-task PROD feedback.
+
+| Benchmark | Model | Runs | Mean | Cost/run | Notes |
+|---|---|---|---|---|---|
+| PROD (104 tasks) | gpt-6-luna | 86 / 88 of 104 | **83.7%** | $0.18 | target ≥80% met; DEV→PROD drop ≈8 points; every trial answered, zero ERR_INTERNAL; generous code-built refs not penalised |
+| DEV | gpt-6.1-terra (reference) | 41 / 41 of 43 | 95.3% | $0.35 | was 41% on the sample loop: confirms the sample's history shape caused terra's give-ups; +3.6 points over luna for ~7× the cost |
