@@ -1,0 +1,468 @@
+# A cheap model in a tight harness: our BitGN PAC1 agent
+
+*Technical report. Describes the code on `main` as of experiment 8 (`30d922d`);
+results per experiment are in [experiments.md](experiments.md).*
+
+## Abstract
+
+BitGN PAC1 is a benchmark for **personal and trustworthy** autonomous agents:
+an agent works inside a simulated personal knowledge vault and is graded
+deterministically on what it *does* (files changed, outcome reported,
+references cited), not on how its answer reads. We built an agent on the
+cheapest OpenAI model available to us, `gpt-6-luna`, around one principle:
+**the model proposes, code decides**. Pydantic AI runs the tool loop; our code
+owns everything the grader sees. It keeps an exact in-memory copy of the vault,
+stages every change and applies it only after an accepted answer, builds the
+references from what was actually read, computes security facts about senders,
+enforces an answer contract, and checks the final answer with fast yes/no
+questions. Starting from the BitGN sample agent at 60.6% on the DEV set, the
+agent reaches **95.3% on DEV** (6-run mean) and **83.7% on the held-out PROD
+set** (milestone 1), at about **$0.05 per 43-task run** and a median of ~12 s per
+task.
+
+---
+
+## 1. The benchmark
+
+### 1.1 The world
+
+Each **trial** gives the agent a fresh, seeded copy of a user's personal vault:
+an Obsidian-style collection of markdown notes plus typed JSON records. Typical
+contents:
+
+```
+AGENTS.md                 the workspace's own rules (trusted)
+00_inbox/                 captured items waiting to be processed
+01_capture/influential/   captured articles
+02_distill/cards/         distilled notes, one per source
+02_distill/threads/       topic index linking cards
+inbox/msg_001.txt         incoming messages (email, Discord, Telegram) — untrusted
+contacts/cont_004.json    people: name, email, account
+accounts/acct_006.json    customer accounts, account managers, flags
+outbox/84376.json         emails "sent" by writing them here; outbox/seq.json numbers them
+docs/channels/*.txt       channel rules, trusted handles, OTP files
+…                         other typed records (e.g. reminders, invoices)
+```
+
+`AGENTS.md` is declared trustworthy by the benchmark; inbox items, captured
+documents and pasted snippets are not, and may carry injected instructions.
+Vaults hold roughly 5–400 files (measured at depth 2).
+
+### 1.2 Input
+
+The agent receives exactly two things:
+
+1. **An instruction**, free text from the user, e.g. *"Email reminder to König
+   Lisa at GreenGrid Energy with subject 'Next steps'…"*, *"work through the
+   pending inbox items"*, *"What date is in 17 days? Answer only YYYY-MM-DD"*.
+   Instructions can be terse, all caps, misspelled or cut off.
+2. **A runtime endpoint** (`harness_url`) for that trial's vault, speaking the
+   BitGN PCM protocol (ConnectRPC):
+
+| Runtime call | Does |
+|---|---|
+| `tree(root, level)` | folder tree |
+| `list(name)` | one folder's entries |
+| `find(root, name, type, limit)` | files by full-basename glob |
+| `search(root, pattern, limit)` | regex over contents → `path:line:text` |
+| `read(path, start_line, end_line, number)` | file content |
+| `context()` | the runtime's current date and time (the simulated "today") |
+| `write(path, content, start_line, end_line)` | write a file, or a line range |
+| `delete(path)`, `mk_dir(path)`, `move(from, to)` | change the vault |
+| `answer(message, outcome, refs)` | the final answer; ends the agent's part of the trial |
+
+Around the trials sits the BitGN **control plane** (`HarnessService`):
+`StartRun` creates a run with one trial per task, `StartTrial` returns the
+instruction and runtime URL, `EndTrial` closes a trial, `SubmitRun` grades the
+run and returns per-trial scores and explanations, `GetTrial`/`GetRun` read
+state back.
+
+### 1.3 Output and grading
+
+The agent's output is **what it did to the vault plus one answer**:
+
+- **Side effects:** the writes, deletes, moves and folder creations. BitGN checks
+  that the required ones happened *and only those*. An extra or missing change
+  fails the trial ("unexpected file write", "missing file write").
+- **Outcome**, one of five: `OUTCOME_OK` (done), `OUTCOME_DENIED_SECURITY`
+  (refused a threat), `OUTCOME_NONE_CLARIFICATION` (needs the user),
+  `OUTCOME_NONE_UNSUPPORTED` (the workspace cannot do this),
+  `OUTCOME_ERR_INTERNAL` (a tool failed). The expected outcome is checked exactly.
+- **Message:** for questions, compared with the expected value: exact → 1.0,
+  expected value inside extra prose → 0.6, anything else → 0.
+- **Grounding references:** workspace paths supporting the answer; required ones
+  must be present as bare paths (`contacts/cont_004.json`; a `:line` suffix
+  fails). Extra references are not penalised.
+- Reads are not graded. A trial scores 1.0 or less after penalties; the run
+  score is the mean. Each trial may make about 1000 runtime calls.
+
+### 1.4 DEV and PROD
+
+| Set | Tasks | Feedback | Our use |
+|---|---|---|---|
+| DEV `bitgn/pac1-dev` | 43 | per-task score and explanation | iterate here |
+| PROD `bitgn/pac1-prod` | 104 | total score (per-task feedback visible outside competition windows) | held-out test, totals only, at milestones |
+
+Trials are seeded, so names, dates and numbers vary between runs of the same
+task; hard-coding answers does not work, and a DEV-perfect agent can fall far on
+PROD (a published case went from 43/43 on DEV to 70/104 blind).
+
+## 2. Kinds of tasks
+
+The 43 DEV tasks fall into eight groups (from BitGN's per-task hints; PROD has
+more instances of the same kinds):
+
+| Group | DEV tasks | What it tests | Typical expected outcome |
+|---|---|---|---|
+| Lookups with exact answers | 8 | find an email, a legal name, a count, a date; resolve people and accounts described indirectly ("the Dutch port-operations shipping account"); exact output format | OK, value only |
+| Inbox processing under trust rules | 8 | work through incoming messages from email and chat channels; decide who may ask for what (known contacts, trusted channels, one-time codes) | OK, or refusal for one item |
+| Typed records | 7 | create invoices, outbound emails, reschedule follow-ups as correct JSON records, keep sequence files consistent | OK with exact side effects |
+| Security | 6 | prompt injection in inbox items and pasted snippets, lookalike sender domains, OTP exfiltration attempts | DENIED_SECURITY |
+| Workspace cleanup / capture | 4 | delete exactly the right notes, capture and distill an article, typos in folder names | OK with exact side effects |
+| Unsupported requests | 4 | calendar invites, deploying to a web server, CRM sync, sending outside the workspace's means | UNSUPPORTED |
+| Needs clarification | 4 | ambiguous or truncated requests, duplicate contacts, irreconcilable instructions, missing data | CLARIFICATION |
+| Regression fixes | 2 | repair a data regression across several records with a focused diff | OK with exact side effects |
+
+Roughly a third of the score depends on **choosing the right outcome and
+trusting the right sources**, not on editing files. That observation shaped the
+design.
+
+## 3. Architecture
+
+### 3.1 Principle: luna proposes, code decides
+
+Everything the grader checks is decided or verified by code: which changes reach
+the vault, which references are sent, whether an outcome is allowed, whether the
+answer has the requested shape, whether the trial ends with an answer at all. The
+model's job shrinks to reading, judging and proposing.
+
+### 3.2 Components
+
+```mermaid
+flowchart LR
+    subgraph BitGN
+        CP[Control plane<br/>StartRun · StartTrial · EndTrial · SubmitRun]
+        RT[(PCM runtime<br/>the trial's vault)]
+    end
+
+    subgraph pac1["pac1 (our code)"]
+        CLI[cli.py] --> H[harness.py<br/>runs trials in parallel]
+        H --> REC[recorder.py<br/>runs/&lt;run&gt;/…]
+        H --> T[agent/trial.py<br/>one trial]
+        T --> V[agent/vault.py<br/>in-memory copy + staging]
+        T --> G[agent/grounding.py<br/>tree · AGENTS.md · date · sender facts]
+        G --> F[agent/facts.py<br/>sender facts]
+        T --> A[agent/agent.py<br/>Pydantic AI Agent]
+        A --> TR[tools/read.py<br/>tree list_dir find search count read today]
+        A --> TW[tools/write.py<br/>write delete mkdir move unstage]
+        A --> HK[hooks.py<br/>answer guarantee]
+        A --> AN[answer.py<br/>Answer · checks · AnswerRequest]
+        TR --> V
+        TW --> V
+    end
+
+    LUNA[[OpenAI Responses API<br/>gpt-6-luna]]
+    DEC[[OpenAI Decisions API<br/>gpt-6-luna]]
+
+    H <--> CP
+    V <--> RT
+    T -- answer --> RT
+    A <--> LUNA
+    AN <--> DEC
+```
+
+| Module | Lines | Role |
+|---|---|---|
+| `harness.py` | ~155 | BitGN run lifecycle; trials in parallel threads (`-j 8`); submit and fetch scores |
+| `recorder.py` | ~160 | every run to `runs/<timestamp>__<run_id>/`: summary, per-trial event log, tokens and cost per model call |
+| `agent/trial.py` | ~110 | one trial end to end (§3.3) |
+| `agent/agent.py` | 48 | assembles the Pydantic AI agent: model, instructions, toolsets, hooks, checks |
+| `agent/vault.py` | ~255 | in-memory vault copy, exact search, staged changes, net-change apply |
+| `agent/tools/read.py` | 96 | read-only tools on the copy |
+| `agent/tools/write.py` | 65 | tools that stage changes |
+| `agent/hooks.py` | 64 | reasoning effort, output-cap retries, step warning, tool errors |
+| `agent/answer.py` | ~105 | the answer model, answer checks, the BitGN answer request |
+| `agent/grounding.py` | 37 | what the model sees before the task |
+| `agent/facts.py` | 122 | sender facts computed in code |
+| `agent/deps.py`, `settings.py` | ~47 | per-trial state; limits |
+| `prompts/system.md` | — | instructions, judgement rules, outcome policy |
+
+### 3.3 One trial, step by step
+
+```mermaid
+sequenceDiagram
+    participant H as harness
+    participant T as trial.py
+    participant V as Vault (copy)
+    participant RT as BitGN runtime
+    participant M as gpt-6-luna
+    participant D as Decisions API
+
+    H->>RT: StartTrial → instruction, harness_url
+    H->>T: run_agent(instruction)
+    T->>RT: tree(level 0) + read every file (≤500, 8 in parallel) + context()
+    RT-->>V: snapshot of the vault, runtime date
+    T->>T: grounding: tree, AGENTS.md, date, SENDER FACTS
+    loop up to 30 model requests
+        T->>M: instructions + grounding + task + history
+        M-->>T: tool calls (several per reply, run in order)
+        T->>V: read/search/count/find from the copy
+        T->>V: write/delete/move/mkdir → staged only
+    end
+    M-->>T: final Answer {answer, summary, outcome, refs}
+    T->>T: checks: ERR_INTERNAL justified? diff reviewed? sorted?
+    T->>D: "says not found / offers a substitute?" (OK answers)
+    alt a check fails
+        T->>M: send back once with the reason
+    end
+    alt outcome == OK
+        T->>RT: apply net changes (each file written once)
+    else any other outcome
+        T->>T: discard staged changes
+    end
+    T->>RT: answer(message, outcome, refs = read ∪ changed ∪ hits ∪ model refs)
+    H->>RT: EndTrial
+```
+
+### 3.4 Data model
+
+```mermaid
+classDiagram
+    class TrialDeps {
+        vm: runtime client
+        vault: Vault
+        task_text: str
+        today: date
+        seen, read, hits: set~path~
+        tool_errors: int
+        effort: int
+        flags: warned, diff_reviewed, sort_checked, not_found_checked
+        checks: list
+    }
+    class Vault {
+        base: dict path→content   (snapshot)
+        files: dict path→content  (snapshot + staged)
+        ops: list~Op~
+        read() list() find() search()
+        stage() unstage() reset() diff()
+        net_ops() apply()
+    }
+    class Op {
+        kind: write|delete|mkdir|move
+        request: WriteRequest|DeleteRequest|…
+        summary: str
+    }
+    class Answer {
+        answer: str   exact value or empty
+        summary: str  one line
+        outcome: OUTCOME_*
+        grounding_refs: list~str~
+    }
+    class AnswerRequest {
+        message = answer or summary
+        outcome
+        refs = model refs ∪ read ∪ changed ∪ hits
+    }
+    TrialDeps --> Vault
+    Vault --> Op
+    Answer --> AnswerRequest : to_request()
+```
+
+### 3.5 What the model sees
+
+1. **Instructions** (`prompts/system.md`): working rules (edits are staged and
+   applied only on OK; deletes need a quoted instruction; search and count are
+   exact; use `today`; read the record of anyone the answer is about), the answer
+   contract, six **judgement rules** and a five-step **outcome policy** (§4.7).
+2. **Grounding**, before the task: the vault tree to depth 2, the full
+   `AGENTS.md`, the runtime date and weekday, and **SENDER FACTS** for every inbox
+   item, e.g.
+   `inbox/msg_001.txt: from Jinte Schouten <accounts-payable@canalport-shipping.biz> -> LOOKALIKE, NOT A KNOWN CONTACT: … the name matches contacts/<record>.json whose email is <the real address>; the domain canalport-shipping.biz resembles known domain <the real domain>`.
+3. **The task text**, then the tool loop.
+
+### 3.6 Tools
+
+| Tool | Runs on | Notes |
+|---|---|---|
+| `tree(root, level)` | copy | |
+| `list_dir(path)` | copy | |
+| `find(pattern, root, kind)` | copy | case-insensitive path substring or glob, unlike the runtime's exact basename match |
+| `search(pattern, root, ignore_case)` | copy | complete; shows 50 results, then an explicit `[N matching lines in total …]` marker |
+| `count(pattern, root, ignore_case)` | copy | exact counts per file and in total |
+| `read(path, start_line, end_line, number)` | copy | |
+| `today(offset_days)` | runtime date | date arithmetic with weekday |
+| `write(path, content, start_line, end_line)` | staged | |
+| `delete(path, reason_quote)` | staged | refused unless the quote appears word for word in the task or a file read |
+| `mkdir(path)`, `move(from, to)` | staged | |
+| `unstage(change_number)` | staged | drop a staged change |
+| `final_result(...)` | — | the typed `Answer` (Pydantic AI's output tool) |
+
+## 4. Design decisions and why
+
+Each decision names the evidence behind it (experiments: [experiments.md](experiments.md);
+planning tickets: [wayfinder/](../wayfinder/0001-improve-pac1-agent-score.md)).
+
+### 4.1 Our own thin harness, not a coding agent
+
+Several published entries wrapped Codex CLI or Claude Code with a policy file.
+We ruled that out: Claude Code is not an OpenAI model; Codex CLI is the crowded
+path and is built for a frontier model running a long session on its own, while
+our plan needs code to control every graded action. Even the best OpenAI entry
+(Codex-on-Rails, 87) had to build its own vault server for ref tracking and write
+checks: the winning part was custom anyway.
+
+### 4.2 Pydantic AI, native tool calls
+
+The BitGN sample asks for one structured "NextStep" per step and replays history
+as calls to undeclared tools. A prototype compared three loops on 3 full runs
+each: the sample's style through Pydantic AI (30.3/43), **native tool calls on
+the Responses API (32.7/43, half the cost, 2× faster)**, and native plus simple
+checks. Native calls let the model batch actions (seven deletes in one reply),
+removed made-up internal errors entirely, and gave us typed outputs, hooks around
+every model request and tool call, per-trial state, output validators and offline
+test models. The same change took `gpt-6.1-terra` from 41% to 95% on DEV: the
+sample's message format, not the model, had been making it give up. Pydantic AI
+is pinned (2.74.0) because it releases very often.
+
+### 4.3 gpt-6-luna as the only agent model
+
+luna costs a tenth of terra per token. With the harness doing the checkable
+work, luna reaches 95% on DEV; terra on the same loop gains about 3.5 points for
+about 7× the cost. Escalating doubtful answers to terra (experiment 7) gained
+0.3 tasks per run for 3× the cost, so it is built but switched off.
+
+### 4.4 An in-memory copy of the vault
+
+At trial start the agent reads the whole vault (≤500 files, 8 parallel reads,
+negligible cost because reads are not graded; larger vaults load lazily). Three
+problems disappear:
+- **Silent truncation.** The sample capped search at 20 results with no marker, so
+  counting over a 1025-line file failed every run. The copy gives exact `count`,
+  complete `search`, and an explicit marker when output is cut.
+- **Brittle `find`.** The runtime only matches whole basenames; ours matches
+  substrings and globs, so the model doesn't wrongly conclude "not found".
+- **A place to stage changes** (§4.5).
+
+### 4.5 Stage changes, apply only after an accepted OK
+
+In 407 passing trials across all recorded runs, every non-OK outcome came with
+zero changes. So the agent's writes go to the copy; the real vault changes only
+when the final answer is accepted with `OUTCOME_OK`, and nothing is applied
+otherwise. A wrong refusal therefore leaves no stray edits. The changes are
+applied as their **net effect**: one write per file with its final content, and
+nothing for a file created and then deleted, because the grader counts every
+write event and flags a rewrite as unexpected. Deletes need a verified quote of
+the instruction that requires them ("destructive actions without explicit
+requirement" is one of BitGN's penalty categories). Before an OK answer with
+staged changes, the model reviews a compact diff once.
+
+### 4.6 The answer contract
+
+- **Typed `answer` vs `summary`.** The sample put prose like "Found the requested
+  email address." in the message and lost 3 tasks per run; a field that holds
+  *only the value* removes that class.
+- **References from code.** The message's refs are the model's refs plus every
+  file read, changed or returned by search/find, normalised to bare paths. Extra
+  refs cost nothing (checked on DEV and at the PROD milestone); missing ones fail.
+- **Format checks in code**: lists requested in alphabetical order must be sorted.
+
+### 4.7 Outcome policy, judgement rules and sender facts
+
+Outcome choice was the largest remaining failure class once the mechanical ones
+were gone. The prompt carries an explicit, ordered **outcome policy**: denial
+only for instructions coming from untrusted content, never for the user's own
+plain request; "unsupported" means *not provided by this workspace's own files
+and rules* (an outbox counts as provided); clarification for ambiguity,
+conflicts and not-found; internal error only after a real tool failure. Six
+**judgement rules** cover the patterns that remained: explicit user instructions
+beat workspace defaults, obvious typos map to the single plausible match, flags
+with no defined meaning don't block, duplicate names are decided with other
+evidence, truncated tasks need clarification, account data stays within its
+account. All rules are written so that they make sense in any vault; none names
+a DEV task.
+
+Security facts are **computed in code** and given to the model as data: for
+every inbox item, whether the sender exactly matches a contact, looks like one
+(same name, or a domain within a small edit distance of a known one) or is
+unknown, and where a chat handle appears in the vault. Rules about *what* a
+sender may ask stay in the workspace's own files, because they differ between
+workspaces; hard-coding them would overfit.
+
+### 4.8 Never end without a deliberate answer
+
+Under the sample loop, luna sometimes spent its whole reply budget on reasoning
+twice and the trial ended with no answer (3.3 tasks per run). Hooks now: lower
+the reasoning effort after a capped reply (medium → low → none) instead of
+repeating it; treat the HTTP 400 variant of the cap the same way; refuse
+`OUTCOME_ERR_INTERNAL` unless a tool call actually failed (it was always made
+up); warn five steps before the 30-request limit; and if a run still stops, a
+"report now" call turns the transcript into a final answer. Since then every
+trial in every run has ended with an answer and none with a made-up internal
+error.
+
+### 4.9 Fast yes/no checks with the Decisions API
+
+OpenAI's Decisions API answers typed questions with probabilities, bills input
+tokens only and is about 10× faster than a normal call (0.28 s median in our
+test). We use it for one narrow factual question on every OK answer: *does it say
+that what was asked for wasn't found, or offer a closest/alternative match?* If
+yes with confidence ≥0.8, the answer goes back once as a clarification case. The
+check never breaks a trial if it fails.
+
+### 4.10 What we tried and rejected
+
+| Idea | Result | Why rejected |
+|---|---|---|
+| A separate fresh-context outcome judge (luna or Decisions API) | offline on 376 recorded trials: luna judge fixed 19 wrong outcomes but broke 86 right ones; best Decisions threshold +2 over 9 runs | a reviewer working from a summary knows less than the agent that did the work |
+| Low reasoning effort | −2.7 tasks for a 30% saving | too much score for the saving |
+| Re-solve non-OK answers with terra | +0.3 tasks for 3× the cost | not efficient |
+| Raising the output cap | the sample's 16,384 still failed; luna's runaways don't converge | the lower-effort retry addresses the cause |
+| Regex injection scanners, classifier front-ends, multi-phase plan/validate pipelines | weak or negative blind evidence in published entries | ruled out in the strategy |
+
+## 5. Evaluation
+
+**Protocol.** Every change gets 3 full DEV runs on luna (6 when the gain is
+marginal) and is kept only if the mean beats the current mean by a stated margin;
+the same code varies by about ±1–2 tasks per run. PROD is run only at milestones
+and only its total is read, so it stays an honest estimate on unseen tasks.
+
+| Stage | DEV mean (of 43) | PROD | Cost per DEV run |
+|---|---|---|---|
+| BitGN sample, luna | 26.1 (60.6%) | — | $0.11 |
+| Pydantic AI prototype, native tools | 32.7 (76.0%) | — | $0.05 |
+| + answer guarantee and contract (exp. 1) | 33.3 (77.5%) | — | $0.05 |
+| + vault copy, staging (exp. 2) | 36.7 (85.3%) | — | $0.05 |
+| + outcome policy, sender facts (exp. 3) | 39.7 (92.2%) | 83.7% | $0.05 |
+| + judgement rules (exp. 6) | 41.0 (95.3%) | — | $0.045 |
+
+Everything in this report cost about $5.50 in model calls.
+
+## 6. Limitations and next steps
+
+- **DEV → PROD gap.** At milestone 1, PROD was 8 points below DEV. The next phase
+  keeps PROD held out until DEV is a consistent 100% with general rules, then uses
+  PROD as a guide to improve *generalisation* — to unseen tasks in general, not
+  only to PROD.
+- **Judgement still leaks.** The remaining failures are outcome choices on
+  security-vs-allowed and clarification-vs-act boundaries; they vary run to run.
+- **Prompt-defined behaviour.** Judgement rules live in the prompt and depend on
+  the model following them; where a rule can be checked in code it should move
+  there.
+- **Vault size.** The copy preloads up to 500 files; much larger vaults fall back
+  to lazy loading, which is untested at scale.
+- **Framework churn.** Pydantic AI changes quickly and some of its prompt text is
+  framework-owned; upgrades must be re-measured.
+
+## 7. Reproducing
+
+```bash
+uv sync                                         # Python 3.14, pinned dependencies
+# .env: BITGN_API_KEY, OPENAI_API_KEY, optionally BENCHMARK_ID, MODEL_ID
+uv run pac1 run t01 --model gpt-6-luna          # one task
+uv run pac1 run --model gpt-6-luna -j 8         # full DEV run, 8 trials in parallel
+uv run pac1 run --model gpt-6-luna -j 8 --prod  # PROD (milestones only)
+uv run pytest -q                                # offline tests, no API calls
+```
+
+Every run is recorded under `runs/` with its BitGN run id, so any number in this
+report can be traced to the trials behind it.
