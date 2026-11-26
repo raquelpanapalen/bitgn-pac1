@@ -4,7 +4,7 @@ the sender facts computed in code."""
 import json
 from datetime import date
 
-from pac1.agent.facts import sender_facts
+from pac1.agent.facts import MessageFacts, render_sender_facts
 from pac1.agent.vault import Vault
 
 
@@ -23,7 +23,7 @@ def render_tree(vault: Vault, root: str, level: int) -> str:
     return "\n".join(lines)
 
 
-def grounding(vault: Vault, runtime_time: str, today: date) -> str:
+def grounding(vault: Vault, runtime_time: str, today: date, messages: list[MessageFacts]) -> str:
     agents_md = vault.read("AGENTS.md") if vault.exists("AGENTS.md") else "(no AGENTS.md)"
     context = {"time": runtime_time, "today": today.isoformat(), "weekday": today.strftime("%A")}
     parts = [
@@ -31,7 +31,7 @@ def grounding(vault: Vault, runtime_time: str, today: date) -> str:
         f"cat AGENTS.md\n{agents_md}",
         f"context\n{json.dumps(context)}",
     ]
-    facts = sender_facts(vault)
+    facts = render_sender_facts(messages)
     if facts:
         parts.append(facts)
     return "\n\n".join(parts)

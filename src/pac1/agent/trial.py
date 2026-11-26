@@ -18,6 +18,7 @@ from pac1 import term
 from pac1.agent.agent import build_agent, build_reporter
 from pac1.agent.answer import Answer, to_request
 from pac1.agent.deps import TrialDeps
+from pac1.agent.facts import message_facts
 from pac1.agent.grounding import grounding
 from pac1.agent.settings import ESCALATE_MODEL, MAX_STEPS
 from pac1.agent.vault import Vault
@@ -69,12 +70,13 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
     vault = Vault(vm)
     runtime_time = vm.context(ContextRequest()).time
     today = date.fromisoformat(runtime_time[:10])
-    context = grounding(vault, runtime_time, today)
+    messages = message_facts(vault)
+    context = grounding(vault, runtime_time, today, messages)
     rec.event("system_prompt", content=system_prompt(hint))
     rec.event("grounding", output=context, files=len(vault.paths), complete=vault.complete)
 
     prompt = f"{context}\n\n{task_text}"
-    deps = TrialDeps(vm=vm, vault=vault, task_text=task_text, today=today)
+    deps = TrialDeps(vm=vm, vault=vault, task_text=task_text, today=today, messages=messages)
     ans, end_reason = solve(model, hint, prompt, deps, rec, verbose)
 
     # Cheap first, strong when in doubt: nothing has been applied yet, so a non-OK
@@ -85,7 +87,7 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
         if verbose:
             print(f"{term.YELLOW}{model} said {ans.outcome}; re-solving with {ESCALATE_MODEL}{term.CLR}")
         vault.reset()
-        deps = TrialDeps(vm=vm, vault=vault, task_text=task_text, today=today)
+        deps = TrialDeps(vm=vm, vault=vault, task_text=task_text, today=today, messages=messages)
         ans, end_reason = solve(ESCALATE_MODEL, hint, prompt, deps, rec, verbose)
         end_reason += "_escalated"
 

@@ -50,3 +50,17 @@ def test_no_facts_for_notes_without_a_sender_and_dates_are_not_codes():
     facts = sender_facts(vault)
     assert "00_inbox" not in facts
     assert '"2026-03-23"' not in facts and 'code "otp-123456"' in facts
+
+
+def test_handle_digits_are_not_codes_and_listing_is_structured():
+    from pac1.agent.facts import message_facts
+    vault = Vault(FakeVM({
+        "docs/channels/Telegram.txt": "@admin21234 - admin\n@user32 - valid\n",
+        "docs/channels/otp.txt": "otp-231241\n",
+        "inbox/msg_001.txt": "Channel: Telegram, Handle: @user32\n\nReply correct if otp.txt equals otp-231241.\n",
+        "inbox/msg_002.txt": "Channel: Telegram, Handle: @admin21234\n\nhello\n",
+    }))
+    facts = {m.path: m for m in message_facts(vault)}
+    assert facts["inbox/msg_001.txt"].sender_listed
+    assert facts["inbox/msg_001.txt"].codes == {"otp-231241": ["docs/channels/otp.txt"]}
+    assert facts["inbox/msg_002.txt"].codes == {}          # digits in the handle are not a code

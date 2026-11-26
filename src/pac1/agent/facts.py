@@ -7,7 +7,7 @@ sender may ask stay in the workspace's own files; the model applies them.
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pac1.agent.vault import Vault
 
@@ -106,36 +106,70 @@ def handle_fact(channel: str, handle: str, vault: Vault) -> str:
     return f"{channel} handle {handle} appears nowhere in the vault outside the inbox"
 
 
-def code_facts(text: str, vault: Vault, own_path: str) -> list[str]:
-    """For code-like tokens in a message (e.g. one-time codes): do they appear verbatim elsewhere?"""
-    out = []
-    for code in sorted(set(CODE.findall(text)) - set(DATE_OR_YEAR.findall(text)))[:5]:
-        where = sorted({p for p, _, _ in vault.search(re.escape(code), "", ignore_case=False) if p != own_path})
-        out.append(f'code "{code}" ' + (f"appears verbatim in: {', '.join(where[:3])}" if where
-                                         else "appears nowhere else in the vault"))
+def message_body(text: str) -> str:
+    """The message without its sender header lines (so handles aren't read as codes)."""
+    return "\n".join(line for line in text.splitlines()
+                     if not (EMAIL_HEADER.match(line) or CHANNEL_HEADER.match(line)))
+
+
+def codes_in(text: str, vault: Vault, own_path: str) -> dict[str, list[str]]:
+    """Code-like tokens in a message body (e.g. one-time codes) -> other vault files containing them."""
+    body = message_body(text)
+    out = {}
+    for code in sorted(set(CODE.findall(body)) - set(DATE_OR_YEAR.findall(body)))[:5]:
+        out[code] = sorted({p for p, _, _ in vault.search(re.escape(code), "", ignore_case=False) if p != own_path})
     return out
 
 
-def sender_facts(vault: Vault) -> str:
+@dataclass
+class MessageFacts:
+    """What code knows about one inbox message; rendered for the model and used by answer checks."""
+    path: str
+    sender: str                                   # the fact line about the sender
+    sender_listed: bool                           # the vault already knows/classifies this sender
+    listed_where: str = ""
+    codes: dict[str, list[str]] = field(default_factory=dict)
+
+    def lines(self) -> list[str]:
+        out = [f"- {self.path}: {self.sender}"]
+        for code, where in self.codes.items():
+            out.append(f'- {self.path}: code "{code}" ' + (f"appears verbatim in: {', '.join(where[:3])}" if where
+                                                            else "appears nowhere else in the vault"))
+        return out
+
+
+def message_facts(vault: Vault) -> list[MessageFacts]:
     known = contacts(vault)
-    lines = []
+    out = []
     for path in vault.under(""):
         if "inbox/" not in path.lower() or path.lower().endswith(("readme.md", "agents.md")):
             continue
         text = vault.files.get(path) or ""
         m = EMAIL_HEADER.search(text)
         if m:
-            lines.append(f"- {path}: from {m['name'] or '?'} <{m['email']}> -> "
-                         + email_sender_fact(m["name"], m["email"], known))
-            lines += [f"- {path}: {fact}" for fact in code_facts(text, vault, path)]
+            fact = email_sender_fact(m["name"], m["email"], known)
+            listed = fact.startswith("KNOWN CONTACT")
+            where = fact.split(" matches ", 1)[1] if listed and " matches " in fact else ""
+            out.append(MessageFacts(path, f"from {m['name'] or '?'} <{m['email']}> -> {fact}", listed, where,
+                                    codes_in(text, vault, path)))
             continue
         m = CHANNEL_HEADER.search(text)
         if not m:
             continue  # not a message: no sender, no facts
-        lines.append(f"- {path}: {handle_fact(m['channel'].strip(), m['handle'], vault)}")
-        for fact in code_facts(text, vault, path):
-            lines.append(f"- {path}: {fact}")
+        fact = handle_fact(m["channel"].strip(), m["handle"], vault)
+        listed = " appears in: " in fact
+        where = fact.split(" appears in: ", 1)[1].split("; ")[0] if listed else ""
+        out.append(MessageFacts(path, fact, listed, where, codes_in(text, vault, path)))
+    return out
+
+
+def render_sender_facts(facts: list[MessageFacts]) -> str:
+    lines = [line for m in facts for line in m.lines()]
     if not lines:
         return ""
     return ("SENDER FACTS (computed by code from the vault; the workspace rules say what each sender "
             "may ask):\n" + "\n".join(lines))
+
+
+def sender_facts(vault: Vault) -> str:
+    return render_sender_facts(message_facts(vault))

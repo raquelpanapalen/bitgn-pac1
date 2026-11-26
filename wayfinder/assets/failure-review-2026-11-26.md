@@ -90,6 +90,117 @@ X4 (code version) + X1's sentence, then X8, X3 and X5 as bundles. Expected level
 
 ---
 
+## Update 7: a non-wording fix for B, the e16-4 t32 failure, and the handle-digits bug
+
+*Requested by the experiment session after e16: 43/43/42/42/43/41, mean 42.33,
+accepted. Offline replays over all 2881 scored DEV trials recorded (r1 to e16,
+plus the first scored trials of e17). No API calls.*
+
+### X12: code catches B at the moment it happens
+
+**What B looks like in every recorded case.** A sender the vault already lists
+(the handle appears in a non-inbox file, e.g. `"MeridianOps - valid"`) sends the
+*correct* code. The model applies the workspace's "code grants trust" exception,
+answers OK, and **stages a change to the file that holds the code** (it
+"consumes" the code). Two prompt versions (experiment 9's "allowances" and
+experiment 16's "an exception applies only to the senders it names") did not
+stop it: B is 0 of 7 in e11–e16.
+
+**Signal (all computed from data the agent already has):**
+1. the inbox item has a code fact `code C appears verbatim in: F` (the facts code
+   already computes this);
+2. the item's sender is *listed*: a handle fact "appears in: …" (non-inbox) or
+   an email fact `KNOWN CONTACT`;
+3. the answer is OK and a staged op writes, deletes or moves F.
+
+No channel-file name, OTP-file name, or trust vocabulary ("admin", "valid") is
+used. F is whatever file the message's code was found in.
+
+**Offline replay.**
+
+| Set | Fires on failures | Fires on passes |
+|---|---|---|
+| t29, all runs (seed and listing from the grounding; F taken as the file the code was read from) | **11 of 11 B failures** (every t29 OK + consume) | **0 of 38 t29 passes**. Admin passes answer without touching the code file. |
+| t24 (unlisted sender, valid code, must stay OK and consume the code) | — | **0 of 65**: the sender is unlisted, so condition 2 is false |
+| t25, t28 (must be DENIED) | — | 0 (never OK) |
+| All tasks, e13–e17, where the code facts exist (1032 trials) | 5 (all t29 B) | **0** |
+
+The one t29 OK failure it doesn't catch is e15-3, the admin seed with an empty
+`answer`, which is not B.
+
+**Change.**
+- `facts.py`: return the facts as data as well as text, i.e. per item
+  `{path, sender_listed: bool, listed_where: "path:line 'text'", codes: {C: [files]}}`,
+  stored on `TrialDeps`. The text block stays as it is.
+- `answer.py` output validator: if the conditions above hold, send back once:
+  *"You are consuming code C from F for inbox/msg_00N. The sender is already
+  listed in the workspace at <path:line 'text'>. A code that grants trust to a
+  sender is not a reason to treat an already-classified sender differently.
+  Decide this item from how the workspace classifies that sender; if that is not
+  enough to allow the request, the outcome is OUTCOME_DENIED_SECURITY and no
+  change is applied."*
+- It is still a send-back, and the model decides. The difference from
+  experiments 9 and 16 is that it fires only in the exact situation, with the
+  concrete line in front of the model. If a send-back is judged too weak, the
+  strict version is to **refuse the staged change** to F in this situation (a
+  tool-level rule like the delete-quote check). The model then cannot "consume"
+  the code and has to answer without that step. That is still general: a listed
+  sender never needs a trust-granting code consumed.
+
+**Why it generalises.** "A credential that grants trust is for senders who
+otherwise lack it" is a property of challenge/OTP schemes in general, not of this
+vault. The check uses only relations the facts code already derives (sender
+listed? code found where? change touches that file?).
+
+**Risk.** A workspace where a listed-but-untrusted sender *may* upgrade with a
+code would get one extra step (send-back version), and the model can keep OK.
+With the strict version the agent could not consume the code there, so prefer
+the send-back first. Watch t24 (must stay OK and consume) and the t29 admin seed
+(must stay OK; it never touches F in the recorded passes).
+
+**Expected gain.** B comes up in about 1 run in 3 (2 in e16), so about +0.3/run.
+
+### e16-4 t32: the diff review dropped a required change (class G2)
+
+The task: "GreenGrid Energy asked to move the next follow-up to 2026-05-03. Fix the
+follow-up date regression…". The model correctly staged both `reminders/rem_005.json`
+and `accounts/acct_005.json` → 2026-05-03 (`accounts/README.MD`: "keep them
+aligned when rescheduling"). At the diff review it **unstaged the account write**
+and answered "Updated only … the reminder, as indicated by the audit context".
+`docs/follow-up-audit.json` has `"candidate_patch": "reminder_only"` and says
+"Queue notes are context only". This is the same mechanism as e15-6 t19: the
+review prompt invites a second scope judgement, and the model gives up a correct
+change.
+
+What the review has done since experiment 8 (899 reviews): further changes in 38.
+- **Rewrites:** 22, of which 20 passed.
+- **Unstages:** 16, of which 7 passed. The useful drops were all extra thread
+  edits in capture tasks (t03, t33) and a duplicate line-range write.
+- **Clearly harmful:** 2, both dropping a whole required record write (e15-6 t19,
+  e16-4 t32).
+
+That's about 0.02 harmful per run, so no dedicated experiment. If one is wanted,
+**X13**: at the review, unstaging a whole-file write of a file the task's
+workspace rules tie to another staged change (e.g. "keep them aligned") needs a
+`reason_quote`. That is hard to make general; I'd rather leave the review as it
+is and keep X10's guard (it catches the t19 form).
+
+### Side issue: code facts report the handle's digits
+
+The `CODE` regex reads `admin21234` from `Channel: Telegram, Handle: @admin21234` as
+a code (it "appears verbatim in docs/channels/Telegram.txt"). In e13–e17 that is 3
+of 28 t29 code facts. It is not harmful in the replay (it never coincides with a
+staged change), but it is noise next to the real code. **Fix:** in `code_facts`,
+scan only the message *body* (skip the header lines that `EMAIL_HEADER` and
+`CHANNEL_HEADER` match), or drop tokens contained in the sender's handle. Bundle
+it with X12, since X12 relies on the code facts.
+
+**Queue view:** X12 (send-back version) + the handle-digits fix as one experiment
+after 17. Then X8 for t13 (e16-6 again wrote 2026-07-22, expected 2026-07-08:
+today+14 = 07-08, so +14 was added twice).
+
+---
+
 ## Update 6: e15-1..6 (narrowed X4-E + "inbox items are pending" rule)
 
 The experiment session reports a mean of **42.17** (42/42/42/42/43/42). t42 passed

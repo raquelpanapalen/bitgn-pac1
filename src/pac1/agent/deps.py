@@ -14,6 +14,7 @@ class TrialDeps:
     vault: Vault
     task_text: str
     today: date
+    messages: list = field(default_factory=list)      # MessageFacts for each inbox message
     seen: set[str] = field(default_factory=set)      # listed, found, searched or read
     read: set[str] = field(default_factory=lambda: {"AGENTS.md"})
     hits: set[str] = field(default_factory=set)      # files returned by search/find/count
@@ -27,6 +28,7 @@ class TrialDeps:
     queue_checked: bool = False
     staged_at_review: int = 0
     empty_checked: bool = False
+    code_checked: bool = False
     checks: list = field(default_factory=list)       # answer checks that ran, for the record
 
 
