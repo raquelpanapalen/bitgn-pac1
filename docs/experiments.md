@@ -14,7 +14,7 @@ on https://bitgn.com/me/runs.
 | Our agent at milestone 1 (experiment 3) | gpt-6-luna | 39.7 / 43 (92.2%) | **87 / 104 (83.7%)** | $0.05 |
 | Our agent after experiment 6 | gpt-6-luna | **41.0 / 43 (95.3%)** | not re-measured yet | $0.045 |
 
-Total model spend for everything below: about $5.95 (63 recorded runs ≈ $5.57,
+Total model spend for everything below: about $5.55 (63 recorded runs: $5.21,
 plus offline judge tests and early smoke tests).
 
 ## How we measured
