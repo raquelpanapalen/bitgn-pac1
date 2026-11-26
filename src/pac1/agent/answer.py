@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from pac1.agent.deps import TrialDeps, norm
-from pac1.agent.settings import MAX_ERR_INTERNAL_REJECTS
+from pac1.agent.settings import MAX_ERR_INTERNAL_REJECTS, MAX_FORMAT_CHECKS
 
 Outcome = Literal[
     "OUTCOME_OK",
@@ -139,14 +139,14 @@ def add_answer_checks(agent: Agent) -> None:
             raise ModelRetry("Your review dropped every staged change, so the vault will not change. Confirm "
                              "the task requires no change; if it does require changes, stage them again. "
                              "Then give your final answer again.")
-        if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.format_checked:
+        if out.outcome == "OUTCOME_OK" and deps.vault.ops and deps.format_checks < MAX_FORMAT_CHECKS:
             errors = format_errors(deps)
             if errors:
-                deps.format_checked = True
+                deps.format_checks += 1
                 deps.checks.append({"format": errors})
                 raise ModelRetry("These staged files would not parse, so they are invalid records:\n"
-                                 + "\n".join(errors) + "\nFix them (e.g. quote YAML values that contain "
-                                 "': ' such as subject: \"Re: ...\") and give your final answer again.")
+                                 + "\n".join(errors) + "\nFix them (for example, quote YAML values that "
+                                 "contain ': ') and give your final answer again.")
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.diff_reviewed:
             deps.diff_reviewed = True
             deps.staged_at_review = len(deps.vault.ops)

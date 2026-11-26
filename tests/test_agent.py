@@ -74,10 +74,11 @@ def test_generalisation_fixes():
                           "10_entities/AGENTS.md": "entity rules", "notes/a.md": "no newline",
                           "outbox/1.md": "---\nsubject: ok\n---\nbody\n"}))
     # G10: rules files found whatever their case; the intake folder's rules are inlined
-    assert rules_files(vault) == ("AGENTS.MD", ["00_inbox/AGENTS.MD"], ["10_entities/AGENTS.md"])
+    assert rules_files(vault) == ("AGENTS.MD", ["00_inbox/AGENTS.MD", "10_entities/AGENTS.md"])
     text, inlined = grounding(vault, "2032-08-01T00:00:00Z", date(2032, 8, 1), [])
-    assert "root rules" in text and "queue rules" in text and "10_entities/AGENTS.md" in text
-    assert inlined == ["AGENTS.MD", "00_inbox/AGENTS.MD"]
+    assert "root rules" in text and "queue rules" not in text   # nested rules are listed, not inlined
+    assert "00_inbox/AGENTS.MD" in text and "10_entities/AGENTS.md" in text
+    assert inlined == ["AGENTS.MD"]
     # G3: a whole-file rewrite keeps the file's ending
     assert keep_file_ending(vault, "notes/a.md", "---\nx: 1\n---\nno newline\n", 0).endswith("no newline")
     # G1: broken frontmatter is reported
@@ -87,3 +88,11 @@ def test_generalisation_fixes():
     # G4: path answers go without a leading slash
     ans = Answer(answer="/notes/a.md\n/outbox/1.md", summary="", outcome="OUTCOME_OK", grounding_refs=[])
     assert to_request(ans, deps, set()).message == "notes/a.md\noutbox/1.md"
+
+
+def test_kept_text_stays_byte_identical():
+    from pac1.agent.vault import keep_original_bytes
+    original = "# Title\nbody line\n"
+    added = "---\ntype: note\n---\n\n# Title\nbody line"        # blank line added, final newline lost
+    assert keep_original_bytes(original, added) == "---\ntype: note\n---\n" + original
+    assert keep_original_bytes(original, "totally new\n") == "totally new\n"   # not a keep: unchanged

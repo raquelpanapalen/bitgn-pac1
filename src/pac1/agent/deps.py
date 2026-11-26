@@ -29,7 +29,7 @@ class TrialDeps:
     staged_at_review: int = 0
     empty_checked: bool = False
     code_checked: bool = False
-    format_checked: bool = False
+    format_checks: int = 0
     checks: list = field(default_factory=list)       # answer checks that ran, for the record
 
 

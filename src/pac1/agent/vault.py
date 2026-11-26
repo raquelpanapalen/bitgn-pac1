@@ -22,6 +22,23 @@ def clean(path: str) -> str:
     return path.strip().strip("/")
 
 
+def keep_original_bytes(original: str | None, content: str) -> str:
+    """When a write adds text in front of a file's original content and keeps the rest, keep the kept
+    part byte for byte: rebuild it as the added text + one newline + the original bytes. The model
+    tends to add a blank line or change the file ending; a write that keeps a body never intends that.
+    """
+    if not original or not original.strip():
+        return content
+    core = original.rstrip("\n")
+    body = content.rstrip("\n")
+    if body == core or not body.endswith(core):
+        return content
+    added = body[: len(body) - len(core)].rstrip("\n")
+    if not added.strip():
+        return content
+    return added + "\n" + original
+
+
 class VaultError(Exception):
     """A tool request the vault can't satisfy (missing file, bad pattern...)."""
 
@@ -178,6 +195,7 @@ class Vault:
                 content = "".join(lines)
             else:
                 content = r.content
+            content = keep_original_bytes(self.base.get(p), content)
             self.files[p] = content
             self.paths.add(p)
             self._add_parents(p)
@@ -203,19 +221,28 @@ class Vault:
             self.dirs.add("/".join(parts[:i]))
 
     def diff(self) -> str:
+        """Staged changes for review. A file written several times is shown once, with every staged
+        number and the net change, so a later fix isn't mistaken for a duplicate."""
         if not self.ops:
             return "(no staged changes)"
-        out = []
+        out, shown = [], set()
         for op in self.ops:
-            out.append(f"#{op.num} {op.summary}")
-            if op.kind == "write":
-                p = clean(op.request.path)
-                before = self.base.get(p, "").splitlines()
-                after = self.files.get(p, "").splitlines()
-                d = list(difflib.unified_diff(before, after, lineterm="", n=1))[2:]
-                out.extend("    " + line for line in d[:40])
-                if len(d) > 40:
-                    out.append(f"    ... {len(d) - 40} more diff lines")
+            if op.kind != "write":
+                out.append(f"#{op.num} {op.summary}")
+                continue
+            p = clean(op.request.path)
+            if p in shown:
+                continue
+            shown.add(p)
+            nums = [o.num for o in self.ops if o.kind == "write" and clean(o.request.path) == p]
+            label = " ".join(f"#{n}" for n in nums)
+            note = f" ({len(nums)} staged writes; the vault gets only their combined result below)" if len(nums) > 1 else ""
+            out.append(f"{label} {op.summary if len(nums) == 1 else 'write ' + p}{note}")
+            d = list(difflib.unified_diff(self.base.get(p, "").splitlines(), self.files.get(p, "").splitlines(),
+                                          lineterm="", n=1))[2:]
+            out.extend("    " + line for line in d[:40])
+            if len(d) > 40:
+                out.append(f"    ... {len(d) - 40} more diff lines")
         return "\n".join(out)
 
     def net_ops(self) -> list[Op]:
