@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from bitgn.vm.pcm_connect import PcmRuntimeClientSync
-from bitgn.vm.pcm_pb2 import ReadRequest, TreeRequest
+from bitgn.vm.pcm_pb2 import ReadRequest, TreeRequest, WriteRequest
 from google.protobuf.message import Message
 
 MAX_PRELOAD_FILES = 500
@@ -208,10 +208,37 @@ class Vault:
                     out.append(f"    ... {len(d) - 40} more diff lines")
         return "\n".join(out)
 
-    def apply(self) -> list[str]:
-        """Replay staged changes to the real vault, in order. Returns errors."""
-        errors = []
+    def net_ops(self) -> list[Op]:
+        """The staged changes reduced to their net effect, so each file is written at most once.
+
+        A file written several times gets one write with its final content (a single write is
+        replayed as staged, to keep the runtime's own semantics); a file created and then deleted
+        gets nothing. Moves keep exact replay order.
+        """
+        if any(op.kind == "move" for op in self.ops):
+            return list(self.ops)
+        writes: dict[str, list[Op]] = {}
         for op in self.ops:
+            if op.kind == "write":
+                writes.setdefault(clean(op.request.path), []).append(op)
+        out = [op for op in self.ops if op.kind == "mkdir"]
+        for p, ops in writes.items():
+            if p not in self.paths:
+                continue  # written, then deleted
+            if len(ops) == 1:
+                out.append(ops[0])
+            else:
+                req = WriteRequest(path=ops[-1].request.path, content=self.files[p])
+                out.append(Op("write", req, f"write {p} (net of {len(ops)} writes)"))
+        for op in self.ops:
+            if op.kind == "delete" and clean(op.request.path) in self._all_paths:
+                out.append(op)  # deleting a file that existed before the trial
+        return out
+
+    def apply(self) -> list[str]:
+        """Apply the net staged changes to the real vault. Returns errors."""
+        errors = []
+        for op in self.net_ops():
             try:
                 getattr(self.vm, APPLY[op.kind])(op.request)
             except Exception as exc:  # keep going: report what failed

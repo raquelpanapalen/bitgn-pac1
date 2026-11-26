@@ -109,4 +109,4 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
         return rec.finish("answer_failed", answer=ans, error=f"{exc.code}: {exc.message}")
     rec.stats["answered"] = True
     rec.finish(end_reason, answer=ans, refs=list(request.refs), read=sorted(deps.read),
-               changed=sorted(changed), hits=sorted(deps.hits))
+               changed=sorted(changed), hits=sorted(deps.hits), checks=deps.checks)

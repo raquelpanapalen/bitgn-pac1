@@ -22,6 +22,9 @@ class TrialDeps:
     err_internal_rejects: int = 0
     warned: bool = False
     diff_reviewed: bool = False
+    sort_checked: bool = False
+    not_found_checked: bool = False
+    checks: list = field(default_factory=list)       # answer checks that ran, for the record
 
 
 def norm(path: str) -> str:

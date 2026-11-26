@@ -31,6 +31,7 @@ class FakeVM:
 
     def write(self, req):
         self.calls.append(("write", req.path))
+        self.last_write = req
 
     def delete(self, req):
         self.calls.append(("delete", req.path))
@@ -86,3 +87,13 @@ def test_reset_drops_all_staged_changes(vault):
     vault.stage(Op("delete", DeleteRequest(path="AGENTS.md"), "delete AGENTS.md"))
     vault.reset()
     assert vault.ops == [] and vault.exists("AGENTS.md")
+
+
+def test_net_ops_write_each_file_once(vault):
+    vault.stage(Op("write", WriteRequest(path="outbox/1.json", content="{}"), "w1"))
+    vault.stage(Op("write", WriteRequest(path="outbox/1.json", content='{"a": 1}'), "w2"))
+    vault.stage(Op("write", WriteRequest(path="tmp.md", content="x"), "w3"))
+    vault.stage(Op("delete", DeleteRequest(path="tmp.md"), "d"))       # created then deleted: nothing
+    vault.stage(Op("delete", DeleteRequest(path="AGENTS.md"), "d2"))   # existed before: deleted
+    assert vault.apply() == []
+    assert vault.vm.calls == [("write", "outbox/1.json"), ("delete", "AGENTS.md")]
