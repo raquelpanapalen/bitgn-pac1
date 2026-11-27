@@ -131,3 +131,14 @@ def test_header_body_drift_on_net_change():
     big = header + "# New\n" + "\n".join(f"line {i}" for i in range(10)) + "\n"                     # deliberate rewrite
     vault.stage(Op("write", WriteRequest(path="d.md", content=big), "d"))
     assert [d[0] for d in header_body_drift(deps)] == ["b.md", "c.md"]
+
+
+def test_header_body_drift_ignores_header_lines_already_in_body():
+    from pac1.agent.answer import header_body_drift
+    from pac1.agent.vault import Op
+    from bitgn.vm.pcm_pb2 import WriteRequest
+    old = "# Schema\n\nExample:\nstatus: queued\n"            # the doc already shows the field as an example
+    vault = Vault(FakeVM({"s.md": old}))
+    deps = TrialDeps(vm=vault.vm, vault=vault, task_text="t", today=date(2032, 1, 1))
+    vault.stage(Op("write", WriteRequest(path="s.md", content="---\nstatus: queued\n---\n" + old), "s"))
+    assert header_body_drift(deps) == []

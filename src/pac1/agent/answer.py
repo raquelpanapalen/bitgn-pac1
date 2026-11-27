@@ -105,7 +105,7 @@ def header_body_drift(deps: TrialDeps, max_changed: int = 3) -> list[tuple[str, 
             if tag != "equal":
                 changed += [f"- {x}" for x in orig[i1:i2]] + [f"+ {x}" for x in body[j1:j2]]
         n_changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal")
-        repeated = [x for x in header if x in body]
+        repeated = [x for x in header if x in body and x not in orig]
         if n_changed <= max_changed or repeated:
             out.append((p, (changed + [f"(repeated from the new block: {x})" for x in repeated])[:8]))
     return out
