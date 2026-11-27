@@ -26,6 +26,7 @@ class TrialDeps:
     diff_reviewed: bool = False
     queue_checked: bool = False
     code_checked: bool = False
+    header_checked: bool = False
     format_checks: int = 0
     checks: list = field(default_factory=list)       # answer checks that ran, for the record
 

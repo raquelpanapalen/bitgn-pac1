@@ -113,3 +113,18 @@ def test_answer_checks_are_wired(monkeypatch):
         res = agent.run_sync("task", deps=deps)
     text = " ".join(str(p.content) for m in res.all_messages() for p in m.parts if isinstance(p, ToolReturnPart))
     assert "relies on inbox/msg_002.txt" in text      # the off-queue send-back fired
+
+
+def test_reworded_after_header_flags_drift_only():
+    from pac1.agent.answer import reworded_after_header
+    from pac1.agent.vault import Op
+    from bitgn.vm.pcm_pb2 import WriteRequest
+    old = "# Title\n\nThe quick brown fox jumps over the lazy dog.\nSecond line stays.\n"
+    vault = Vault(FakeVM({"a.md": old, "b.md": old}))
+    deps = TrialDeps(vm=vault.vm, vault=vault, task_text="t", today=date(2032, 1, 1))
+    header = "---\nstatus: queued\n---\n"
+    vault.stage(Op("write", WriteRequest(path="a.md", content=header + old), "write a.md"))
+    assert reworded_after_header(deps) == []          # header added, body byte-identical
+    vault.stage(Op("write", WriteRequest(path="b.md", content=header + old.replace("jumps over", "leaps over")),
+                   "write b.md"))
+    assert [d[0] for d in reworded_after_header(deps)] == ["b.md"]

@@ -1,5 +1,6 @@
 """The final answer: what the model reports, what code checks, what BitGN receives."""
 
+import difflib
 import json
 from typing import Literal
 
@@ -67,6 +68,30 @@ def consumed_listed_code(deps: TrialDeps):
     return None
 
 
+def reworded_after_header(deps: TrialDeps, limit: int = 3) -> list[tuple[str, str, str]]:
+    """(path, old line, new line) where a staged write adds a leading frontmatter block to a file that had
+    none and also rewords lines it kept (similar, not identical): adding a header never needs that."""
+    out = []
+    for p in sorted(deps.vault.changed_paths()):
+        old, new = deps.vault.base.get(p), deps.vault.files.get(p)
+        if old is None or new is None or old.startswith("---") or not new.startswith("---"):
+            continue
+        end = new.find("\n---", 3)
+        if end == -1:
+            continue
+        body = new[end + 4:].lstrip("\n").splitlines()
+        sm = difflib.SequenceMatcher(None, old.splitlines(), body, autojunk=False)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag != "replace":
+                continue
+            for a, b in zip(sm.a[i1:i2], sm.b[j1:j2]):
+                if a.strip() and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85:
+                    out.append((p, a, b))
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
 def format_errors(deps: TrialDeps) -> list[str]:
     """Staged JSON files and markdown frontmatter that do not parse (format-level, any workspace)."""
     errors = []
@@ -118,6 +143,16 @@ def add_answer_checks(agent: Agent) -> None:
                 raise ModelRetry("These staged files would not parse, so they are invalid records:\n"
                                  + "\n".join(errors) + "\nFix them (for example, quote YAML values that "
                                  "contain ': ') and give your final answer again.")
+        if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.header_checked:
+            drift = reworded_after_header(deps)
+            if drift:
+                deps.header_checked = True
+                deps.checks.append({"reworded_after_header": [d[0] for d in drift]})
+                pairs = "\n".join(f"{p}\n  was: {a}\n  now: {b}" for p, a, b in drift)
+                raise ModelRetry("These staged writes add a frontmatter block and also reword existing lines:\n"
+                                 + pairs + "\nRestore every existing line exactly as it was, unless the task "
+                                 "asks you to change it. Line numbers in the staged file include the new block. "
+                                 "Then give your final answer again.")
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.diff_reviewed:
             deps.diff_reviewed = True
             raise ModelRetry("Before finishing, review every staged change against the task. The vault "
