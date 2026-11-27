@@ -90,7 +90,7 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
         api_key=settings.bitgn_api_key,
     ))
     rec = RunRecorder(run.run_id, settings.benchmark_id, settings.model_id,
-                      system_prompt(settings.hint), task_filter)
+                      system_prompt(settings.hint), task_filter, effort=settings.effort)
     print(f"run_id={run.run_id} recording to {rec.dir}")
 
     played: dict[str, str] = {}  # task_id -> trial_id
@@ -111,7 +111,8 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
             played[t.task_id] = t.trial_id
 
         try:
-            run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint, verbose=verbose)
+            run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint, verbose=verbose,
+                      effort=settings.effort)
         except Exception as exc:
             if verbose:
                 print(exc)

@@ -40,7 +40,7 @@ def guard_hooks() -> Hooks:
         if response.finish_reason == "length":
             _lower_effort(ctx.deps)
             raise ModelRetry(CAP_RETRY)
-        ctx.deps.effort = 0
+        ctx.deps.effort = ctx.deps.base_effort
         return response
 
     @hooks.on.model_request_error

@@ -19,14 +19,12 @@ class TrialDeps:
     read: set[str] = field(default_factory=set)       # files read (incl. rules files shown up front)
     hits: set[str] = field(default_factory=set)      # files returned by search/find/count
     tool_errors: int = 0
-    effort: int = 0                                  # index into settings.EFFORTS
+    base_effort: int = 1                             # index into settings.EFFORTS where replies start
+    effort: int = 1                                  # current index (raised after a capped reply)
     err_internal_rejects: int = 0
     warned: bool = False
     diff_reviewed: bool = False
-    sort_checked: bool = False
     queue_checked: bool = False
-    staged_at_review: int = 0
-    empty_checked: bool = False
     code_checked: bool = False
     format_checks: int = 0
     checks: list = field(default_factory=list)       # answer checks that ran, for the record

@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from pac1.agent.settings import DEFAULT_EFFORT, DEFAULT_MODEL
+
 DEV_BENCHMARK = "bitgn/pac1-dev"
 PROD_BENCHMARK = "bitgn/pac1-prod"
 
@@ -27,9 +29,10 @@ class Settings:
     benchmark_id: str
     model_id: str
     hint: str
+    effort: str
 
 
-def get_settings(*, prod: bool = False, model: str | None = None) -> Settings:
+def get_settings(*, prod: bool = False, model: str | None = None, effort: str | None = None) -> Settings:
     load_dotenv()
     benchmark = PROD_BENCHMARK if prod else (
         os.getenv("BENCH_ID") or os.getenv("BENCHMARK_ID") or DEV_BENCHMARK
@@ -38,6 +41,7 @@ def get_settings(*, prod: bool = False, model: str | None = None) -> Settings:
         bitgn_url=os.getenv("BITGN_HOST") or "https://api.bitgn.com",
         bitgn_api_key=os.getenv("BITGN_API_KEY") or "",
         benchmark_id=benchmark,
-        model_id=model or os.getenv("MODEL_ID") or "gpt-4.1-2025-04-14",
+        model_id=model or os.getenv("MODEL_ID") or DEFAULT_MODEL,
         hint=os.getenv("HINT", ""),
+        effort=effort or os.getenv("REASONING_EFFORT") or DEFAULT_EFFORT,
     )

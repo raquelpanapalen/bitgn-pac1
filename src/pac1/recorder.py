@@ -110,7 +110,8 @@ class TrialRecorder:
 
 
 class RunRecorder:
-    def __init__(self, run_id: str, benchmark_id: str, model: str, system_prompt: str, task_filter: list[str]):
+    def __init__(self, run_id: str, benchmark_id: str, model: str, system_prompt: str, task_filter: list[str],
+                 effort: str = "medium"):
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.dir = RUNS_DIR / f"{stamp}__{run_id}"
         (self.dir / "trials").mkdir(parents=True, exist_ok=True)
@@ -120,6 +121,7 @@ class RunRecorder:
             "run_id": run_id,
             "benchmark_id": benchmark_id,
             "model": model,
+            "effort": effort,
             "task_filter": task_filter,
             "prompt_sha256": hashlib.sha256(system_prompt.encode()).hexdigest()[:16],
             "git": _git_commit(),

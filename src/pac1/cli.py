@@ -17,11 +17,13 @@ def main() -> None:
     run.add_argument("tasks", nargs="*", help="task ids to run, e.g. t01 t03")
     run.add_argument("--prod", action="store_true", help="run against bitgn/pac1-prod")
     run.add_argument("--model", help="model id (overrides MODEL_ID)")
+    run.add_argument("--effort", choices=["high", "medium", "low", "none"],
+                     help="starting reasoning effort (overrides REASONING_EFFORT; default medium)")
     run.add_argument("-j", "--jobs", type=int, default=1, help="trials to run in parallel (default 1, verbose)")
 
     args = parser.parse_args()
-    settings = get_settings(prod=args.prod, model=args.model)
-    print(f"benchmark={settings.benchmark_id} model={settings.model_id}")
+    settings = get_settings(prod=args.prod, model=args.model, effort=args.effort)
+    print(f"benchmark={settings.benchmark_id} model={settings.model_id} effort={settings.effort}")
 
     try:
         run_benchmark(settings, args.tasks, jobs=args.jobs)
