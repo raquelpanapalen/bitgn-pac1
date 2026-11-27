@@ -27,6 +27,8 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
   general rule or code expected to hold on unseen workspaces; measured on DEV (2 runs, mean must stay
   about ≥42) and PROD (2 runs, must clearly rise) — from experiment 21 on (user, 2026-11-26: fewer runs,
   faster iterations; ±1 task is noise at 2 runs). A change that only helps one set is treated as suspect.
+- **Runs per experiment (user, 2026-11-27): exactly 2 DEV + 2 PROD runs for every tested experiment**, including
+  security-sensitive changes; no extra DEV runs.
 - **Phase 2 started (user, 2026-11-26):** after milestone 2 (PROD fell while DEV rose), PROD per-task
   feedback is opened for analysis; improvements must target generalisation, not PROD tasks.
 - **Optimise for PROD, not DEV.** A change is accepted only if it explains a failure
