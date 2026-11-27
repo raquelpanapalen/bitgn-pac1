@@ -375,6 +375,8 @@ bytes, and incidental whitespace changes are never intended.
   before an OK answer is accepted; an invalid record goes back to the model, up to
   twice. This format-level check holds in any workspace and fired on 51 PROD
   trials.
+- **Requested order.** A list the task asks for in alphabetical order goes back
+  once if its lines are not sorted.
 - **Paths in the workspace's own form.** An answer made only of existing paths
   loses any leading `/`.
 
@@ -428,8 +430,10 @@ error.
 Every answer check is recorded per trial, so its effect can be counted. Over
 about 6,500 recorded trials, experiment 23 removed the ones that no longer
 earned their place: a guard for a review that dropped every change (never
-fired), an alphabetical-order check (fired once, and it keyed on English words
-in the task), and the switched-off terra escalation. Earlier, the Decisions API
+fired) and the switched-off terra escalation. It also removed an alphabetical-order
+check that had fired once, and restored it in experiment 25, when the very next run
+lost a task it would have caught: a rare check can still be the only thing
+guarding its case. Earlier, the Decisions API
 "says not found?" check (experiment 8) was removed in experiment 12: it never
 fired at its threshold, and an offline replay on 666 OK answers was net negative
 at every threshold. The relative-date check (experiment 13) was removed in

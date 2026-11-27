@@ -2,6 +2,7 @@
 
 import difflib
 import json
+import re
 from typing import Literal
 
 from bitgn.vm.pcm_pb2 import AnswerRequest, Outcome as OutcomeCode
@@ -27,6 +28,10 @@ class Answer(BaseModel):
     summary: str
     outcome: Outcome
     grounding_refs: list[str]
+
+
+def _wants_alphabetical(task_text: str) -> bool:
+    return bool(re.search(r"alphabetic|a\s*-\s*z\b|a to z", task_text, re.I))
 
 
 def off_queue_item(deps: TrialDeps, out: "Answer") -> str | None:
@@ -168,6 +173,13 @@ def add_answer_checks(agent: Agent) -> None:
                 raise ModelRetry(f"Your answer relies on {item}. The workspace rules say which inbox items to "
                                  f"handle now; if {item} is not one of them, leave it untouched and decide the "
                                  "outcome from the item(s) you are handling. Then give your final answer again.")
+        lines = [x for x in out.answer.strip().splitlines() if x.strip()]
+        if (out.outcome == "OUTCOME_OK" and not deps.sort_checked and len(lines) > 1
+                and _wants_alphabetical(deps.task_text) and lines != sorted(lines, key=str.casefold)):
+            deps.sort_checked = True
+            deps.checks.append("sort")
+            raise ModelRetry("The task asks for alphabetical order, but the answer lines are not sorted. "
+                             "Sort them and give your final answer again.")
         return out
 
 

@@ -24,6 +24,7 @@ class TrialDeps:
     err_internal_rejects: int = 0
     warned: bool = False
     diff_reviewed: bool = False
+    sort_checked: bool = False
     queue_checked: bool = False
     code_checked: bool = False
     header_checked: bool = False

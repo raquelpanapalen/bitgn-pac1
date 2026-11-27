@@ -745,6 +745,23 @@ replayed offline (experiment 12) and removed.
 
 ---
 
+## Experiment 25: Send back a header write that also rewords kept lines
+
+**Change** (`8ea18ef`). Proposed and replayed offline by the analysis session (X14): when a staged write adds a leading frontmatter block to a file that had none and also changes kept lines (similarity ≥ 0.85, so reworded rather than rewritten), the answer goes back once with the changed line pairs, noting that staged line numbers include the new block. Offline: 3 fires in about 1,600 recorded trials, 2 of them the experiment 23 `t017` failures. Runs from here on: exactly 2 DEV + 2 PROD (user decision), judged on three gates: security, the target mechanism in the traces, no regression.
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHaACX6vkAjvdC6bRVieyet` | DEV | 42.0/43 (97.7%) | $0.049 | 11.8 s | 183 |
+| `run-22xHahAunzQZTev2MDaok5cM4` | DEV | 40.0/43 (93.0%) | $0.048 | 11.0 s | 188 |
+| `run-22xHaAEGwVmTK5JLYaC7uPxrx` | PROD | 101.0/104 (97.1%) | $0.210 | 18.4 s | 667 |
+| `run-22xHcCvftxPCXiyJFeujzFq8k` | PROD | 100.0/104 (96.2%) | $0.198 | 18.8 s | 660 |
+
+**Result.** DEV 41.0, PROD 100.5. X14 fired 0 times in all four runs. `t017` passed both PROD runs, so it didn't need X14 there, and it fired on nothing it shouldn't have. Security gate passed (every DEV security task 2/2, no PROD false OK or false DENIED). The DEV dip is not X14's doing, since it never fired. One DEV miss, `t40` ("sorted alphabetically", answered unsorted), is exactly what the alphabetical-order check removed in experiment 23 would have caught. The other three (`t02`, `t13`, `t32`) are known flaky tasks.
+
+**Verdict.** Kept as a dormant safeguard backed by the offline replay. The alphabetical-order check is restored: its rare firings are exactly the cases it exists for, so a low fire count was the wrong reason to remove it.
+
+---
+
 ## Lessons so far
 
 1. **The loop's message format mattered more than the model.** The same
