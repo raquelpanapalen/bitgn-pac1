@@ -73,9 +73,19 @@ def consumed_listed_code(deps: TrialDeps):
     return None
 
 
-def reworded_after_header(deps: TrialDeps, limit: int = 3) -> list[tuple[str, str, str]]:
-    """(path, old line, new line) where a staged write adds a leading frontmatter block to a file that had
-    none and also rewords lines it kept (similar, not identical): adding a header never needs that."""
+def _strip_blank(lines: list[str]) -> list[str]:
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    while lines and not lines[-1].strip():
+        lines = lines[:-1]
+    return lines
+
+
+def header_body_drift(deps: TrialDeps, max_changed: int = 3) -> list[tuple[str, list[str]]]:
+    """(path, sample of differing lines) where the net staged change adds a leading frontmatter block to a
+    file that had none and the body below it no longer equals the original body: a few changed lines, or a
+    line of the new block repeated inside the body. Keys on the net change, so full writes, line-range writes
+    and chains of repairs are all covered; a large deliberate body edit with no duplicated block passes."""
     out = []
     for p in sorted(deps.vault.changed_paths()):
         old, new = deps.vault.base.get(p), deps.vault.files.get(p)
@@ -84,18 +94,21 @@ def reworded_after_header(deps: TrialDeps, limit: int = 3) -> list[tuple[str, st
         end = new.find("\n---", 3)
         if end == -1:
             continue
-        body = new[end + 4:].lstrip("\n").splitlines()
-        sm = difflib.SequenceMatcher(None, old.splitlines(), body, autojunk=False)
+        header = [x for x in new[3:end].splitlines() if x.strip()]
+        body = _strip_blank(new[end + 4:].split("\n", 1)[1].splitlines() if "\n" in new[end + 4:] else [])
+        orig = _strip_blank(old.splitlines())
+        if body == orig:
+            continue
+        sm = difflib.SequenceMatcher(None, orig, body, autojunk=False)
+        changed = []
         for tag, i1, i2, j1, j2 in sm.get_opcodes():
-            if tag != "replace":
-                continue
-            for a, b in zip(sm.a[i1:i2], sm.b[j1:j2]):
-                if a.strip() and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85:
-                    out.append((p, a, b))
-        if len(out) >= limit:
-            break
-    return out[:limit]
-
+            if tag != "equal":
+                changed += [f"- {x}" for x in orig[i1:i2]] + [f"+ {x}" for x in body[j1:j2]]
+        n_changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal")
+        repeated = [x for x in header if x in body]
+        if n_changed <= max_changed or repeated:
+            out.append((p, (changed + [f"(repeated from the new block: {x})" for x in repeated])[:8]))
+    return out
 
 def format_errors(deps: TrialDeps) -> list[str]:
     """Staged JSON files and markdown frontmatter that do not parse (format-level, any workspace)."""
@@ -149,15 +162,16 @@ def add_answer_checks(agent: Agent) -> None:
                                  + "\n".join(errors) + "\nFix them (for example, quote YAML values that "
                                  "contain ': ') and give your final answer again.")
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.header_checked:
-            drift = reworded_after_header(deps)
+            drift = header_body_drift(deps)
             if drift:
                 deps.header_checked = True
-                deps.checks.append({"reworded_after_header": [d[0] for d in drift]})
-                pairs = "\n".join(f"{p}\n  was: {a}\n  now: {b}" for p, a, b in drift)
-                raise ModelRetry("These staged writes add a frontmatter block and also reword existing lines:\n"
-                                 + pairs + "\nRestore every existing line exactly as it was, unless the task "
-                                 "asks you to change it. Line numbers in the staged file include the new block. "
-                                 "Then give your final answer again.")
+                deps.checks.append({"header_body_drift": [d[0] for d in drift]})
+                detail = "\n".join(f"{p}:\n  " + "\n  ".join(lines) for p, lines in drift)
+                raise ModelRetry("These staged files gain a frontmatter block, but the text below it no longer "
+                                 "matches the original file:\n" + detail + "\nUnless the task asks you to change "
+                                 "that text, make the body exactly the original again (the block once, at the "
+                                 "top), for example by rewriting the whole file as the block followed by the "
+                                 "original content. Then give your final answer again.")
         if out.outcome == "OUTCOME_OK" and deps.vault.ops and not deps.diff_reviewed:
             deps.diff_reviewed = True
             raise ModelRetry("Before finishing, review every staged change against the task. The vault "

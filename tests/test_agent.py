@@ -115,16 +115,19 @@ def test_answer_checks_are_wired(monkeypatch):
     assert "relies on inbox/msg_002.txt" in text      # the off-queue send-back fired
 
 
-def test_reworded_after_header_flags_drift_only():
-    from pac1.agent.answer import reworded_after_header
+def test_header_body_drift_on_net_change():
+    from pac1.agent.answer import header_body_drift
     from pac1.agent.vault import Op
     from bitgn.vm.pcm_pb2 import WriteRequest
-    old = "# Title\n\nThe quick brown fox jumps over the lazy dog.\nSecond line stays.\n"
-    vault = Vault(FakeVM({"a.md": old, "b.md": old}))
+    old = "# Title\n\nThe quick brown fox jumps over the lazy dog.\nSecond line stays.\nThird line.\n"
+    files = {"a.md": old, "b.md": old, "c.md": old, "d.md": old}
+    vault = Vault(FakeVM(files))
     deps = TrialDeps(vm=vault.vm, vault=vault, task_text="t", today=date(2032, 1, 1))
     header = "---\nstatus: queued\n---\n"
-    vault.stage(Op("write", WriteRequest(path="a.md", content=header + old), "write a.md"))
-    assert reworded_after_header(deps) == []          # header added, body byte-identical
-    vault.stage(Op("write", WriteRequest(path="b.md", content=header + old.replace("jumps over", "leaps over")),
-                   "write b.md"))
-    assert [d[0] for d in reworded_after_header(deps)] == ["b.md"]
+    vault.stage(Op("write", WriteRequest(path="a.md", content=header + "\n" + old), "a"))   # extra blank line: fine
+    assert header_body_drift(deps) == []
+    vault.stage(Op("write", WriteRequest(path="b.md", content=header + old.replace("jumps over", "leaps over")), "b"))
+    vault.stage(Op("write", WriteRequest(path="c.md", content=header + old + "status: queued\n"), "c"))  # block repeated
+    big = header + "# New\n" + "\n".join(f"line {i}" for i in range(10)) + "\n"                     # deliberate rewrite
+    vault.stage(Op("write", WriteRequest(path="d.md", content=big), "d"))
+    assert [d[0] for d in header_body_drift(deps)] == ["b.md", "c.md"]
