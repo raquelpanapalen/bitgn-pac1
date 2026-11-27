@@ -23,6 +23,7 @@ on https://bitgn.com/me/runs.
 | Our agent after experiment 22 | gpt-6-luna | 42.5 / 43 (98.8%) | 100.0 / 104 (96.2%, 4 runs) | $0.050 |
 | Experiment 23 (code pruning kept, prompt restored) | gpt-6-luna | 42.0 / 43 | 98.0 / 104 (with the pruned prompt) | $0.053 |
 | Experiment 24 (reference, rejected) | gpt-6.1-terra, low effort | 42.5 / 43 | 100.5 / 104 (96.6%) | $0.29 DEV · $1.08 PROD |
+| Our agent after experiment 26b | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | 101.0 / 104 (97.1%) | $0.054 |
 
 A PROD run costs about $0.20. Total model spend for everything below: about
 $11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
@@ -776,6 +777,23 @@ replayed offline (experiment 12) and removed.
 **Result.** DEV 42.0, PROD 99.8. The target `t047` passed 2/2 (failed 2/2 in experiment 25), with attachments "listed newest-first per the invoice-bundle rule". But DEV `t03` failed 2/2 (46/49 before), and the narrowing caused it: the task names a later inbox file, and the agent asked for clarification because "the inbox ordering rule conflicts with processing the named later item first". PROD `t060` (a Russian-language payment request) came back DENIED instead of unsupported or clarification. It had failed 2/18 before and the rule doesn't touch it, but it still counts against the security gate.
 
 **Verdict.** **Rejected as tested.** The new sentence fixed its target, and the narrowing broke an explicit-instruction case. Re-tested as experiment 26b: the new sentence, with the explicit-instructions rule restored word for word.
+
+---
+
+## Experiment 26b: The selection sentence alone
+
+**Change** (`14167bc`). Experiment 26's new sentence ("Words that choose which items to take … select the items; they do not set the order you list them in …"), with the explicit-instructions rule restored word for word. Against experiment 22's prompt, this sentence is the only difference.
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHhM7NtNaeAAF4dHDaebLjB` | DEV | 43.0/43 (100.0%) | $0.056 | 12.8 s | 202 |
+| `run-22xHhP124wRiLeTqyXyteYQFG` | DEV | 43.0/43 (100.0%) | $0.051 | 11.1 s | 196 |
+| `run-22xHhP3T5xH9NdgkAJKuffLoj` | PROD | 103.0/104 (99.0%) | $0.210 | 19.4 s | 696 |
+| `run-22xHhP3NDRq3cubYB9XXvKDdT` | PROD | 99.0/104 (95.2%) | $0.207 | 18.2 s | 662 |
+
+**Result.** DEV **43 / 43 in both runs**, PROD 103 and 99 (mean **101.0**, against experiment 22's 100.0). All three gates passed: every DEV security task 2/2 and no PROD false OK or false DENIED; `t03` 2/2 and `t047`/`t072` 2/2 (no oldest-first attachment lists); no task newly failing 2/2. The remaining PROD misses are clarifications asked too early (`t005`, `t006`, `t017`, `t080`), an incomplete list (`t003`, 2 of 4 projects) and one extra write (`t091`). Most are X16's "compare the candidates" class.
+
+**Verdict.** **Kept.**
 
 ---
 
