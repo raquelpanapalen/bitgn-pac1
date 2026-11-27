@@ -15,7 +15,8 @@ Create a `.env` file in the project root (it is gitignored):
 BITGN_API_KEY=...
 OPENAI_API_KEY=...
 BENCHMARK_ID=bitgn/pac1-dev   # optional, dev is the default
-MODEL_ID=gpt-4.1-2025-04-14   # optional
+MODEL_ID=gpt-6-luna           # optional, gpt-6-luna is the default
+REASONING_EFFORT=medium       # optional: high, medium (default), low, none
 ```
 
 ## Running
@@ -24,6 +25,7 @@ MODEL_ID=gpt-4.1-2025-04-14   # optional
 uv run pac1 run t01            # one task (smoke test)
 uv run pac1 run                # all tasks on dev
 uv run pac1 run --model gpt-X  # override the model
+uv run pac1 run --effort low   # override the starting reasoning effort
 uv run pac1 run -j 8            # 8 trials in parallel (one line per trial)
 uv run pac1 run --prod         # blind PROD run
 make test                      # offline tests
@@ -44,7 +46,8 @@ our code owns everything the grader sees.
 - Every trial ends with a deliberate answer (capped replies retried with less reasoning,
   made-up internal errors refused, a "report now" fallback).
 
-Experiments and their results: `wayfinder/assets/experiment-log.md`.
+Experiments and their results: `docs/experiments.md` (short log: `wayfinder/assets/experiment-log.md`);
+design and architecture: `docs/technical-report.md`.
 
 ## Layout
 
@@ -62,10 +65,10 @@ src/pac1/
     hooks.py            answer guarantee around model requests and tool errors
     tools/read.py       tree, list_dir, find, search, count, read, today
     tools/write.py      write, delete, mkdir, move, unstage (all staged)
-    grounding.py        vault tree, AGENTS.md, date, sender facts
+    grounding.py        vault tree, rules files, date, sender facts
     vault.py            in-memory vault copy and staging
-    facts.py            sender facts computed in code
-    settings.py         limits
+    facts.py            message facts computed in code (senders, codes)
+    settings.py         limits, default model and reasoning effort
 tests/                  offline tests (no API calls)
 wayfinder/              planning map, tickets, experiment log
 ```
