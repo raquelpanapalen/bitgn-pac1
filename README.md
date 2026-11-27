@@ -1,74 +1,172 @@
-# PAC1 agent
+# PAC1 agent: a cheap model in a tight harness
 
-Agent for the [BitGN PAC1](https://bitgn.com/start/PAC) benchmark, based on
-the `pac1-py` sample from https://github.com/bitgn/sample-agents.
+An agent for the [BitGN PAC1](https://bitgn.com/start/PAC) benchmark, built on
+`gpt-6-luna` (OpenAI's cheapest model) and [Pydantic AI](https://ai.pydantic.dev/).
 
-## Setup
+The idea in one line: **the model proposes, code decides.** Everything the grader
+checks (which files change, which references are cited, whether an outcome is
+allowed, whether the trial ends with an answer at all) is decided or verified in
+code. The model only reads, judges and proposes.
+
+| | DEV (43 tasks) | PROD (104 tasks) | Cost per run |
+|---|---|---|---|
+| BitGN sample agent, `gpt-6-luna` | 26.1 (60.6%) | — | $0.11 DEV |
+| This agent, `gpt-6-luna` (experiments 21–22) | **~42.5 (≈99%)** | **96–104 (≈97%)**, one perfect 104/104 run | **$0.05 DEV · $0.20 PROD** |
+
+All numbers are means over several full runs; every run is traceable to a BitGN
+run id in [docs/experiments.md](docs/experiments.md).
+
+## Contents
+
+- [What PAC1 is](#what-pac1-is)
+- [How the agent works](#how-the-agent-works)
+- [Quick start](#quick-start)
+- [Repository map](#repository-map)
+- [Documentation](#documentation)
+- [How we work](#how-we-work)
+
+## What PAC1 is
+
+Each trial drops the agent into a fresh copy of a user's personal vault:
+Obsidian-style markdown notes, typed JSON records, an inbox of untrusted
+messages and a trusted `AGENTS.md` with the workspace's rules. The agent gets one
+instruction ("work through the pending inbox items", "what is Lisa's email?",
+"delete the drafts I marked") and is graded deterministically on:
+
+- **side effects:** exactly the required file changes, and nothing else;
+- **outcome:** done, refused as a security threat, needs clarification,
+  unsupported, or internal error;
+- **answer value and references:** the exact value asked for, and the files that
+  support it.
+
+About a third of the score depends on choosing the right outcome and trusting
+the right sources, not on editing files. More in
+[the technical report, §1–2](docs/technical-report.md#1-the-benchmark).
+
+## How the agent works
+
+```mermaid
+flowchart LR
+    T[task] --> G[grounding<br/>vault tree · rules files · date · sender facts]
+    G --> M[gpt-6-luna<br/>tool loop]
+    M -- reads / searches --> V[(in-memory vault copy)]
+    M -- writes --> S[staged changes]
+    M --> A[final answer]
+    A --> C{answer checks<br/>in code}
+    C -- send back once --> M
+    C -- OK --> AP[apply net changes] --> R[answer to BitGN<br/>refs built by code]
+    C -- not OK --> D[discard changes] --> R
+```
+
+- **An exact copy of the vault.** Loaded at trial start, so search and counts are
+  complete and never silently truncated, and `find` matches substrings.
+- **Staged changes.** Writes, deletes and moves go to the copy and reach the real
+  vault only after an accepted `OUTCOME_OK`, as one net write per file. A wrong
+  refusal leaves no stray edits.
+- **Answer checks in code.** Internal errors are refused unless a tool actually
+  failed; staged JSON, YAML and frontmatter must parse; the model reviews a diff
+  of its changes once; security checks catch a trust code consumed by an
+  already-known sender and answers that rely on the wrong inbox item.
+- **References from code.** Every file read, changed or found is cited, as bare
+  paths.
+- **Sender facts from code.** For every inbox message: exact contact, lookalike
+  (name or domain) or unknown, and where its codes appear in the vault.
+- **Always a deliberate answer.** Capped replies are retried with less reasoning,
+  a step warning comes before the limit, and a "report now" fallback turns a
+  stopped run into an answer.
+- **A short written policy for the judgement calls.** An ordered outcome policy
+  and general judgement rules in [`prompts/system.md`](src/pac1/prompts/system.md),
+  worded to hold in any workspace: no task names, folder names or field names
+  from the benchmark.
+
+What we deliberately did *not* build, and why: no coding-agent wrapper, no regex
+injection scanner, no classifier front-end, no fresh-context judge (it overturned
+more right answers than wrong ones). See
+[technical report §4](docs/technical-report.md#4-design-decisions-and-why).
+
+## Quick start
+
+Requires Python 3.14 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
 ```
 
-Create a `.env` file in the project root (it is gitignored):
+Create `.env` in the project root (gitignored):
 
 ```
 BITGN_API_KEY=...
 OPENAI_API_KEY=...
-BENCHMARK_ID=bitgn/pac1-dev   # optional, dev is the default
+BENCHMARK_ID=bitgn/pac1-dev   # optional, DEV is the default
 MODEL_ID=gpt-6-luna           # optional, gpt-6-luna is the default
 REASONING_EFFORT=medium       # optional: high, medium (default), low, none
 ```
 
-## Running
+Run:
 
 ```bash
-uv run pac1 run t01            # one task (smoke test)
-uv run pac1 run                # all tasks on dev
-uv run pac1 run --model gpt-X  # override the model
-uv run pac1 run --effort low   # override the starting reasoning effort
-uv run pac1 run -j 8            # 8 trials in parallel (one line per trial)
-uv run pac1 run --prod         # blind PROD run
-make test                      # offline tests
+uv run pac1 run t01                                   # one task, verbose
+uv run pac1 run -j 8                                  # full DEV run, 8 trials in parallel
+uv run pac1 run -j 8 --prod                           # full PROD run
+uv run pac1 run -j 8 --model gpt-6.1-terra --effort low   # another model or effort
+make test                                             # offline tests, no API calls
 ```
 
-Results: https://bitgn.com/me/runs
+Each run is recorded under `runs/<timestamp>__<run_id>/` (gitignored): a
+`summary.json` with scores, tokens and cost, and one JSONL event log per trial.
+Runs appear on BitGN as `@raquelpanapalen <model>+pydantic-ai`.
 
-## How the agent works
-
-gpt-6-luna proposes, code decides. Pydantic AI runs the loop with native tool calls;
-our code owns everything the grader sees.
-
-- The vault is copied into memory at the start of each trial; search and counts are exact.
-- Changes are staged on the copy and applied only after an accepted `OUTCOME_OK` answer.
-- Deletes need a verified, word-for-word quote of the instruction that requires them.
-- References are built by code from what the agent read, changed and found.
-- Sender facts (known contact, lookalike, unknown) are computed in code.
-- Every trial ends with a deliberate answer (capped replies retried with less reasoning,
-  made-up internal errors refused, a "report now" fallback).
-
-Experiments and their results: `docs/experiments.md` (short log: `wayfinder/assets/experiment-log.md`);
-design and architecture: `docs/technical-report.md`.
-
-## Layout
+## Repository map
 
 ```
 src/pac1/
-  cli.py, config.py     entry point, settings from env / .env
-  harness.py            BitGN run/trial lifecycle, parallel trials, scoring
-  recorder.py           per-run records under runs/
-  prompts/system.md     the agent's instructions and outcome policy
+  cli.py, config.py       entry point; settings from env / .env
+  harness.py              BitGN run and trial lifecycle, parallel trials, scoring
+  recorder.py             per-run records under runs/
+  pricing.py              token prices for cost accounting
+  prompts/system.md       instructions, judgement rules, outcome policy
   agent/
-    trial.py            one trial: ground, solve, apply changes, answer
-    agent.py            assembles the Pydantic AI agent
-    deps.py             per-trial state (TrialDeps)
-    answer.py           Answer model, answer checks, BitGN answer request
-    hooks.py            answer guarantee around model requests and tool errors
-    tools/read.py       tree, list_dir, find, search, count, read, today
-    tools/write.py      write, delete, mkdir, move, unstage (all staged)
-    grounding.py        vault tree, rules files, date, sender facts
-    vault.py            in-memory vault copy and staging
-    facts.py            message facts computed in code (senders, codes)
-    settings.py         limits, default model and reasoning effort
-tests/                  offline tests (no API calls)
-wayfinder/              planning map, tickets, experiment log
+    trial.py              one trial: ground, solve, apply changes, answer
+    agent.py              assembles the Pydantic AI agent
+    grounding.py          what the model sees before the task
+    facts.py              sender and message facts computed in code
+    vault.py              in-memory vault copy, search, staging, net-change apply
+    tools/read.py         tree, list_dir, find, search, count, read, today
+    tools/write.py        write, delete, mkdir, move, unstage (all staged)
+    answer.py             Answer model, answer checks, BitGN answer request
+    hooks.py              answer guarantee around model requests and tool errors
+    deps.py, settings.py  per-trial state; limits, default model and effort
+tests/                    offline tests (no API calls)
+docs/                     technical report and full experiment record
+wayfinder/                decision map: research, prototype and design tickets
+GLOSSARY.md               domain vocabulary
 ```
+
+## Documentation
+
+| Read this | For |
+|---|---|
+| [docs/technical-report.md](docs/technical-report.md) | the benchmark, the architecture, every design decision and the evidence behind it |
+| [docs/experiments.md](docs/experiments.md) | every experiment: what changed, the runs (with BitGN run ids), the result and the verdict |
+| [wayfinder/assets/experiment-log.md](wayfinder/assets/experiment-log.md) | the same experiments as one compact table |
+| [wayfinder/0001-improve-pac1-agent-score.md](wayfinder/0001-improve-pac1-agent-score.md) | the decision map: goals, constraints, and one line per closed ticket |
+| [wayfinder/](wayfinder/README.md) | the tickets behind the design (research on published agents, Pydantic AI prototype, outcome policy, search, scope) |
+| [GLOSSARY.md](GLOSSARY.md) | the terms used throughout (trial, outcome, grounding refs, staged change, …) |
+
+## How we work
+
+- **Measure before keeping anything.** The same code varies by ±1–2 tasks per DEV
+  run and ±4 per PROD run, so every change is judged on several full runs, never
+  on one, and never on a subset of tasks.
+- **General rules only.** A fix must be a rule or check that would hold in an
+  unseen workspace. Rules tuned on DEV failures once took DEV to 99% while PROD
+  fell from 83.7% to 77.9%; general fixes then took PROD to 96–98%.
+- **Remove what doesn't earn its place.** Every answer check is recorded per
+  trial, so checks that stop firing are counted and removed.
+
+Lessons and the full trail: [docs/experiments.md](docs/experiments.md#lessons-so-far).
+
+## Acknowledgements
+
+Started from the `pac1-py` sample in
+[bitgn/sample-agents](https://github.com/bitgn/sample-agents).

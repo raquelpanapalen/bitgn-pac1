@@ -1,3 +1,5 @@
+[← README](../README.md) · [Technical report](technical-report.md) · [Experiment log](../wayfinder/assets/experiment-log.md)
+
 # PAC1 agent: experiments and results
 
 Every change to the agent, what it was meant to fix, how it was measured, what

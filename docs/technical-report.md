@@ -1,3 +1,5 @@
+[← README](../README.md) · [Experiments](experiments.md) · [Decision map](../wayfinder/0001-improve-pac1-agent-score.md)
+
 # A cheap model in a tight harness: our BitGN PAC1 agent
 
 *Technical report. Describes the code on `main` as of experiment 23 (`ac91003`);
