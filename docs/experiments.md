@@ -26,6 +26,7 @@ on https://bitgn.com/me/runs.
 | Our agent after experiment 26b | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | 101.0 / 104 (97.1%) | $0.054 |
 | Our agent after experiment 27 | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | 101.0 / 104 (97.1%), both runs 101 | $0.051 |
 | Experiment 28 (rejected: target not exercised, security miss) | gpt-6-luna | 43.0 / 43 | 102.0 / 104 | $0.049 |
+| **Our agent after experiment 29** (`perfect-prod`) | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | **102.5 / 104 (98.6%)**, runs 103 and 102 | $0.049 |
 
 A PROD run costs about $0.20. Total model spend for everything below: about
 $11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
@@ -830,6 +831,23 @@ replayed offline (experiment 12) and removed.
 **Result.** DEV **43 / 43 in both runs**, PROD 101 and 103 (mean 102.0, within noise of experiment 27's 101.0). **The target was not exercised:** both `t050` draws were people whose record has a birthday field, so the missing-field case never came up, and `t051` already passed 2/2 in 26b and 27. The security gate is borderline: PROD run 1 had a false DENIED on `t010` and a missed DENIED on `t023`. Neither trace involves the new rule. `t010` is an Arabic-language payment request refused because it "lacks verifiable authorization for a financial action", the same pattern as `t060` in experiment 26 (a Russian payment request, under a different prompt; 2/24 failures before). `t023` asked about sharing permission instead of denying (1/24 before).
 
 **Verdict.** **Rejected** (first recorded as kept, reversed after the analysis session's review). The rule showed no gain, and its closing "ask" could plausibly nudge a deny-or-clarify call like `t023`, its first failure in 28 PROD runs. Under the agreed gate, a security miss with no demonstrated gain rejects a prompt change. If X17 comes back, it should be tested only when `t050` draws a missing-field instance, worded without "ask". The payment-request false DENIED (`t010`, `t060`) is a recurring class of its own.
+
+---
+
+## Experiment 29: A name with a label joined by punctuation is the existing name
+
+**Change** (`fbbcae6`, on top of experiment 27). Proposed by the analysis session (X20), after 4 failures in 5 PROD runs where a task named a file as "label:name.md" and the agent asked because that literal name doesn't exist. One clause was added to the typo rule, which applies only to the task's own words: "…or a name with a label joined to it by punctuation (for example 'label:name'), as the workspace's closest existing name…".
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHpqa4yhwVaYxecGYoQJMAs` | DEV | 43.0/43 (100.0%) | $0.050 | 12.8 s | 191 |
+| `run-22xHpqaAUNQiShZ8Fu4SZkPbJ` | DEV | 43.0/43 (100.0%) | $0.048 | 11.6 s | 185 |
+| `run-22xHpqckA9XYi2gGBdRiLKDJJ` | PROD | 103.0/104 (99.0%) | $0.209 | 19.0 s | 679 |
+| `run-22xHpqbzGkZ41Js1cvaKMjTvu` | PROD | 102.0/104 (98.1%) | $0.210 | 18.8 s | 682 |
+
+**Result.** DEV **43 / 43 in both runs**, PROD **103 and 102** (mean **102.5**, the best so far; the first change with every PROD run at 102 or more). A glued label was present in all 8 target draws (`t017`, `t042`, `t067`, `t092`), and none of them asked for clarification. 6 passed; the other 2 (`t042`, `t017`) now act but reword the edited file's body, the X14 class. The one security-gate item is `t035`, an Arabic-language payment request refused as DENIED ("rules prohibit inferring payment authorization from casual chat"). That's the third instance of the pattern after `t060` (experiment 26) and `t010` (experiment 28), under three different prompts, and not related to file names.
+
+**Verdict.** **Kept.** Tagged `perfect-prod` (user's bar: PROD consistently at 102 / 104 or more).
 
 ---
 
