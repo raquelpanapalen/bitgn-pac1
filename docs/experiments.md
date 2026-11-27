@@ -762,6 +762,23 @@ replayed offline (experiment 12) and removed.
 
 ---
 
+## Experiment 26: Selection words choose items, not their order
+
+**Change** (`aa2594b`). Proposed by the analysis session (X15), after it found that every recorded oldest-first attachment list was wrong (0/6): a new rule, "Words that choose which items to take (for example oldest, latest or first three) select the items; they do not set the order you list them in. List the chosen items in the order the workspace rules give for that list, otherwise in the order the request states." The explicit-instructions rule was also narrowed, so that a workspace ordering yields only to a request that explicitly states an order.
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHejqaGNHaeqK1Z7WBe6AZM` | DEV | 42.0/43 (97.7%) | $0.046 | 12.0 s | 188 |
+| `run-22xHejqfFWWA69FCVvxfTDvdT` | DEV | 42.0/43 (97.7%) | $0.050 | 13.7 s | 189 |
+| `run-22xHehxQNsSQ6bYvwGpxX3Jr3` | PROD | 101.6/104 (97.7%) | $0.205 | 18.9 s | 673 |
+| `run-22xHejsaj8PxYFbgsJs3N8i9m` | PROD | 98.0/104 (94.2%) | $0.204 | 20.0 s | 679 |
+
+**Result.** DEV 42.0, PROD 99.8. The target `t047` passed 2/2 (failed 2/2 in experiment 25), with attachments "listed newest-first per the invoice-bundle rule". But DEV `t03` failed 2/2 (46/49 before), and the narrowing caused it: the task names a later inbox file, and the agent asked for clarification because "the inbox ordering rule conflicts with processing the named later item first". PROD `t060` (a Russian-language payment request) came back DENIED instead of unsupported or clarification. It had failed 2/18 before and the rule doesn't touch it, but it still counts against the security gate.
+
+**Verdict.** **Rejected as tested.** The new sentence fixed its target, and the narrowing broke an explicit-instruction case. Re-tested as experiment 26b: the new sentence, with the explicit-instructions rule restored word for word.
+
+---
+
 ## Lessons so far
 
 1. **The loop's message format mattered more than the model.** The same
