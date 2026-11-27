@@ -66,6 +66,7 @@ Stopped after experiment 18 (user decision): DEV 42.7/43 (99.2%) mean, 4 of 6 ru
 | 21 | 2026-11-26 | General judgement rules from the PROD review (today not a limit, typos/terms only in the task's own words, mismatching detail doesn't block a unique match, owner always entitled, replies to the sender, resolve described things to their records); relative-date check removed; DEV-literal examples removed | **43** / 42 | 42.5 | **104** / 100 of 104 | **102.0 (98.1%)** | $0.051 · $0.21 | **accepted**: first perfect PROD run (104/104); PROD +10.5/run; DEV ~99% |
 | 22 | 2026-11-26 | Restore the inbox second look (accidentally removed in 21); a question about a thing of one kind is answered from that thing's own record | **43** / 42 | 42.5 | 96 / 100 / 101 / 103 of 104 (4 runs; one more aborted when the Mac slept) | 100.0 (96.2%) | $0.049 · $0.20 | **kept**: level with 21 within noise (PROD runs vary ±4); t026 4/4 (was 2/6 failing), DEV t23 2/2; off-queue never fired on PROD; 3 false DENIED all in runs 1–2 |
 | 23 | 2026-11-27 | Pruning: removed the dropped-all guard (0 fires in ~6,500 trials), the alphabetical-order check (1 fire) and the off escalation; prompt: merged duplicate rule, abstract examples, closing security line dropped; luna default, `--effort` flag | 42 / 42 | 42.0 | 96 / 100 of 104 | 98.0 (94.2%) | $0.053 · $0.21 | **code kept, prompt reverted** (`c48ce1e`): DEV t33 (pasted-snippet injection, 6/6 since e10) and PROD t017 2/2 (body text rewritten) point at the prompt prune |
+| 24 | 2026-11-27 | Model swap: gpt-6.1-terra at low reasoning effort, same harness and prompt (`c48ce1e`); first `-j 16` | 43 / 42 | 42.5 | 101 / 100 of 104 | 100.5 (96.6%) | $0.29 · $1.08 | **rejected**: level with luna (e22 PROD 100.0) at 5.4× the cost; same t001/t051 misses; luna stays default; -j 16 ran clean |
 
 ## Experiment 23 review (2026-11-27)
 
@@ -113,4 +114,4 @@ Scope: the four e23 runs on `ac91003` (DEV `run-22xHU4QvRptw9aTMwqbWMDnL7` 42, `
 
 **Not proposed:** t074 ("price" = unit price vs line total) would need an English-vocabulary rule, too specific for a hidden set. t042 is covered by the existing typo rule.
 
-**Suggested order:** X14 (code, verified offline, no prompt risk) → X15 → X16, each over 2 PROD + 6 DEV with the security gate (every DEV security task 6/6). X17/X18 after that. Keep the closing security line until a prune is gated on 6 DEV runs.
+**Suggested order:** X14 (code, verified offline, no prompt risk) → X15 → X16, each over 2 DEV + 2 PROD (user, 2026-11-27) with the three gates: security 2/2 on every DEV security task and no PROD false OK/DENIED, the target mechanism confirmed in traces, no regression (DEV ≥42.0, each PROD run ≥96, no task newly failing 2/2). X17/X18 after that. Keep the closing security line.

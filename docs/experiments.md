@@ -22,6 +22,7 @@ on https://bitgn.com/me/runs.
 | Our agent after experiment 21 | gpt-6-luna | 42.5 / 43 (98.8%) | **102.0 / 104 (98.1%)** | $0.051 |
 | Our agent after experiment 22 | gpt-6-luna | 42.5 / 43 (98.8%) | 100.0 / 104 (96.2%, 4 runs) | $0.050 |
 | Experiment 23 (code pruning kept, prompt restored) | gpt-6-luna | 42.0 / 43 | 98.0 / 104 (with the pruned prompt) | $0.053 |
+| Experiment 24 (reference, rejected) | gpt-6.1-terra, low effort | 42.5 / 43 | 100.5 / 104 (96.6%) | $0.29 DEV · $1.08 PROD |
 
 A PROD run costs about $0.20. Total model spend for everything below: about
 $11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
@@ -724,6 +725,23 @@ replayed offline (experiment 12) and removed.
 **Result.** DEV 42.0 (−0.5), PROD 98.0 (−2.0 vs 100.0; within experiment 22's 96–103 spread). Two plausible regressions from the prompt prune: DEV `t33` accepted a pasted-snippet injection as OK (6/6 since experiment 10), and PROD `t017` failed 2/2 after 5/5 in experiment 22 (rewrote body text it should have kept).
 
 **Verdict.** Code pruning kept; prompt restored to experiment 22's word for word (`c48ce1e`). The removed checks fired 0–1 times, so with the old prompt the agent behaves as in experiment 22.
+
+---
+
+## Experiment 24: gpt-6.1-terra at low reasoning effort
+
+**Change** (`c48ce1e`, no code change). The same harness and prompt with `--model gpt-6.1-terra --effort low`, 16 trials in parallel (`-j 16`, first use; no rate-limit or connection errors). The question: does the larger model at low effort beat luna enough to justify its price?
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHYoXVF1Ugdwf3ockrZVfEr` | DEV | 43.0/43 (100.0%) | $0.287 | 12.3 s | 172 |
+| `run-22xHZ7x49oad22uvusSgK4TPy` | DEV | 42.0/43 (97.7%) | $0.285 | 12.3 s | 180 |
+| `run-22xHYoZ1X2FG8ioWmbq94KANh` | PROD | 101.0/104 (97.1%) | $1.103 | 16.1 s | 507 |
+| `run-22xHaAta2gkrshjgUFG4etJyh` | PROD | 100.0/104 (96.2%) | $1.047 | 15.2 s | 502 |
+
+**Result.** DEV 42.5 (level with luna's 42.5), PROD 100.5 (luna, experiment 22: 100.0), at $0.29 per DEV run and $1.08 per PROD run, about 5.4× luna. Its misses (`t001`, `t051` in both runs) are the same "choose between candidate records" class as luna's.
+
+**Verdict.** **Rejected** on efficiency: no gain for 5.4× the cost. `gpt-6-luna` stays the default model. 16 parallel trials worked without errors.
 
 ---
 
