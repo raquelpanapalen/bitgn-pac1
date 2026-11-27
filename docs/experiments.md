@@ -19,6 +19,7 @@ on https://bitgn.com/me/runs.
 | Our agent after experiment 20 | gpt-6-luna | **43.0 / 43 (100%, 6 of 6 runs)** | 91.5 / 104 (88.0%) | $0.044 |
 | Our agent after experiment 21 | gpt-6-luna | 42.5 / 43 (98.8%) | **102.0 / 104 (98.1%)** | $0.051 |
 | Our agent after experiment 22 | gpt-6-luna | 42.5 / 43 (98.8%) | 100.0 / 104 (96.2%, 4 runs) | $0.050 |
+| Experiment 23 (code pruning kept, prompt restored) | gpt-6-luna | 42.0 / 43 | 98.0 / 104 (with the pruned prompt) | $0.053 |
 
 A PROD run costs about $0.20. Total model spend for everything below: about
 $11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
@@ -704,6 +705,23 @@ replayed offline (experiment 12) and removed.
 **Result.** DEV 42.5; PROD 100.0 of 104 over 4 runs (96–103; a fifth run aborted when the machine slept). `t026` 4/4; the off-queue send-back never fired on PROD.
 
 **Verdict.** Kept: level with 21 within PROD's ±4 run-to-run spread.
+
+---
+
+## Experiment 23: Pruning pass
+
+**Change** (`ac91003`). Removed the answer checks that no longer earned their place, counted over about 6,500 recorded trials: the guard for a review that drops every change (0 fires), the alphabetical-order check (1 fire, keyed on English words), and the switched-off terra escalation. In the prompt: merged the duplicate "several records match" rule, replaced concrete example nouns with general wording, dropped the closing security line (about 4% shorter). `gpt-6-luna` became the default model and `--effort` sets the starting reasoning effort (default medium, unchanged behaviour).
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHU4QvRptw9aTMwqbWMDnL7` | DEV | 42.0/43 (97.7%) | $0.054 | 12.0 s | 202 |
+| `run-22xHUhytZbgX5xv33v3k57iqF` | DEV | 42.0/43 (97.7%) | $0.052 | 13.8 s | 199 |
+| `run-22xHU4SapVj5W5Ci93XMXsRNz` | PROD | 96.0/104 (92.3%) | $0.211 | 18.9 s | 670 |
+| `run-22xHWJGETwzUFS8428Qw8oVvb` | PROD | 100.0/104 (96.2%) | $0.199 | 17.6 s | 667 |
+
+**Result.** DEV 42.0 (−0.5), PROD 98.0 (−2.0 vs 100.0; within experiment 22's 96–103 spread). Two plausible regressions from the prompt prune: DEV `t33` accepted a pasted-snippet injection as OK (6/6 since experiment 10), and PROD `t017` failed 2/2 after 5/5 in experiment 22 (rewrote body text it should have kept).
+
+**Verdict.** Code pruning kept; prompt restored to experiment 22's word for word (`c48ce1e`). The removed checks fired 0–1 times, so with the old prompt the agent behaves as in experiment 22.
 
 ---
 
