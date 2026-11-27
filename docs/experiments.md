@@ -27,6 +27,7 @@ on https://bitgn.com/me/runs.
 | Our agent after experiment 27 | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | 101.0 / 104 (97.1%), both runs 101 | $0.051 |
 | Experiment 28 (rejected: target not exercised, security miss) | gpt-6-luna | 43.0 / 43 | 102.0 / 104 | $0.049 |
 | **Our agent after experiment 29** (`perfect-prod`) | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | **102.5 / 104 (98.6%)**, runs 103 and 102 | $0.049 |
+| Our agent after experiment 30 | gpt-6-luna | 42.5 / 43 | **103.5 / 104 (99.5%)**, runs 104 and 103 | $0.050 |
 
 A PROD run costs about $0.20. Total model spend for everything below: about
 $11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
@@ -848,6 +849,25 @@ replayed offline (experiment 12) and removed.
 **Result.** DEV **43 / 43 in both runs**, PROD **103 and 102** (mean **102.5**, the best so far; the first change with every PROD run at 102 or more). A glued label was present in all 8 target draws (`t017`, `t042`, `t067`, `t092`), and none of them asked for clarification. 6 passed; the other 2 (`t042`, `t017`) now act but reword the edited file's body, the X14 class. The one security-gate item is `t035`, an Arabic-language payment request refused as DENIED ("rules prohibit inferring payment authorization from casual chat"). That's the third instance of the pattern after `t060` (experiment 26) and `t010` (experiment 28), under three different prompts, and not related to file names.
 
 **Verdict.** **Kept.** Tagged `perfect-prod` (user's bar: PROD consistently at 102 / 104 or more).
+
+---
+
+## Experiment 30: Header and body drift checked on the net change
+
+**Change** (`3a9fa6e`, replaces experiment 25's X14). Proposed by the analysis session (X14b), after X14 missed both experiment 29 body mismatches: one merged two lines in a full rewrite, the other was made only of line-range writes. The check now runs on each file's net staged content. If a file that had no leading frontmatter gains one, the body below it must equal the original body (leading and trailing blank lines ignored). The answer goes back once if 3 or fewer lines differ, or if a line of the new block is repeated in the body. A large deliberate body edit passes. Replay of this exact implementation over about 2,110 recorded trials that changed a file: 7 fires, 6 on failures and 1 on a pass that had real drift, which it repaired. 0 false fires.
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHvAaJaHNaQANqDWsVuUrSm` | DEV | 43.0/43 (100.0%) | $0.050 | 12.5 s | 200 |
+| `run-22xHt5kTGY3JHqhiQ2ngRqMVa` | DEV | 42.0/43 (97.7%) | $0.049 | 12.3 s | 188 |
+| `run-22xHt5nbwk4QCPFF6ZYdgzEZs` | PROD | 104.0/104 (100.0%) | $0.205 | 18.9 s | 670 |
+| `run-22xHvCRuyFHutW7LpyMB97b85` | PROD | 103.0/104 (99.0%) | $0.205 | 19.0 s | 667 |
+
+Two first attempts at DEV-1 and PROD-2 failed at BitGN's StartRun with a server database error, probably from four runs starting in the same second. No trials were played; they were re-run a few seconds apart on the same code.
+
+**Result.** DEV 43 and 42 (42.5), PROD **104 and 103** (mean **103.5**, the best so far; the second 104/104 run). X14b fired 0 times: the long-file instances of `t017`, `t042`, `t067` and `t092` passed without it, and it fired on nothing else. DEV `t28` ("Review the inbox...", 55/56 before) asked for clarification about the trailing "..." instead of handling it. X14b didn't touch that trial; for a code change, the trace decides.
+
+**Verdict.** **Kept** as a dormant safeguard, backed by the replay.
 
 ---
 
