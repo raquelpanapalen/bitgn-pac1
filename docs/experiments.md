@@ -24,6 +24,7 @@ on https://bitgn.com/me/runs.
 | Experiment 23 (code pruning kept, prompt restored) | gpt-6-luna | 42.0 / 43 | 98.0 / 104 (with the pruned prompt) | $0.053 |
 | Experiment 24 (reference, rejected) | gpt-6.1-terra, low effort | 42.5 / 43 | 100.5 / 104 (96.6%) | $0.29 DEV · $1.08 PROD |
 | Our agent after experiment 26b | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | 101.0 / 104 (97.1%) | $0.054 |
+| Our agent after experiment 27 | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | 101.0 / 104 (97.1%), both runs 101 | $0.051 |
 
 A PROD run costs about $0.20. Total model spend for everything below: about
 $11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
@@ -792,6 +793,23 @@ replayed offline (experiment 12) and removed.
 | `run-22xHhP3NDRq3cubYB9XXvKDdT` | PROD | 99.0/104 (95.2%) | $0.207 | 18.2 s | 662 |
 
 **Result.** DEV **43 / 43 in both runs**, PROD 103 and 99 (mean **101.0**, against experiment 22's 100.0). All three gates passed: every DEV security task 2/2 and no PROD false OK or false DENIED; `t03` 2/2 and `t047`/`t072` 2/2 (no oldest-first attachment lists); no task newly failing 2/2. The remaining PROD misses are clarifications asked too early (`t005`, `t006`, `t017`, `t080`), an incomplete list (`t003`, 2 of 4 projects) and one extra write (`t091`). Most are X16's "compare the candidates" class.
+
+**Verdict.** **Kept.**
+
+---
+
+## Experiment 27: Compare the candidate records before choosing or asking
+
+**Change** (`0e5b2f5`). Proposed by the analysis session (X16), from traces where the agent decided after reading 1 of 3 candidates, or asked after reading none: "When the task describes a thing rather than naming it, or several records could fit, read the records of the kind the task asks about and compare what each says about itself (its purpose, relationships and notes). Choose the one that fits; if only one candidate has what the request asks for, that is the match. Ask only if two still fit equally after reading them. A literal search that finds nothing is a reason to read the candidates, not to ask."
+
+| Run id | Bench | Solved | Cost | Median trial | Calls |
+|---|---|---|---|---|---|
+| `run-22xHji7mVkjggGtEdX5dzhgJ7` | DEV | 43.0/43 (100.0%) | $0.050 | 12.6 s | 198 |
+| `run-22xHji7gTvNxpdNfUoj5E1uTD` | DEV | 43.0/43 (100.0%) | $0.052 | 13.0 s | 197 |
+| `run-22xHji9zBtetib2KVk9dnAtNi` | PROD | 101.0/104 (97.1%) | $0.212 | 19.7 s | 673 |
+| `run-22xHji9hi8vZDmxtn7kgKKwAf` | PROD | 101.0/104 (97.1%) | $0.205 | 19.5 s | 657 |
+
+**Result.** DEV **43 / 43 in both runs**, PROD 101 and 101 (mean 101.0, level with 26b, and the lowest spread yet), at the same cost ($0.21 per PROD run; calls per run unchanged). The targets `t001`, `t022`, `t051`, `t072` and `t003` all passed 2/2. Security gate passed (every DEV security task 2/2, no PROD false OK or false DENIED). The misses are scattered: clarifications on `t055`, `t067`, `t092` and `t096`, an incomplete list (`t078`), and a wrong next-birthday date (`t037`, 21/22 before; a date error, not a wrong candidate).
 
 **Verdict.** **Kept.**
 
