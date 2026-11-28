@@ -11,10 +11,14 @@ code. The model only reads, judges and proposes.
 | | DEV (43 tasks) | PROD (104 tasks) | Cost per run |
 |---|---|---|---|
 | BitGN sample agent, `gpt-6-luna` | 26.1 (60.6%) | — | $0.11 DEV |
-| This agent, `gpt-6-luna` (experiments 21–22) | **~42.5 (≈99%)** | **96–104 (≈97%)**, one perfect 104/104 run | **$0.05 DEV · $0.20 PROD** |
+| This agent, `gpt-6-luna`, final code | **42.9 (99.7%)**: 7 of the last 8 runs perfect | **101.8 (97.9%)** over the last 10 runs (99–104), two perfect 104/104 runs | **$0.05 DEV · $0.21 PROD** |
+| This agent, first check on PROD totals alone (milestone 1) | 39.7 (92.2%) | 87 (83.7%) | $0.05 DEV · $0.18 PROD |
 
 All numbers are means over several full runs; every run is traceable to a BitGN
-run id in [docs/experiments.md](docs/experiments.md).
+run id in [docs/experiments.md](docs/experiments.md). Milestone 1 is the number
+comparable with blind entries: since then, PROD per-task feedback has guided the
+fixes, which were kept general (no task, folder or field names from the
+benchmark).
 
 ## Contents
 
@@ -65,8 +69,10 @@ flowchart LR
   refusal leaves no stray edits.
 - **Answer checks in code.** Internal errors are refused unless a tool actually
   failed; staged JSON, YAML and frontmatter must parse; the model reviews a diff
-  of its changes once; security checks catch a trust code consumed by an
-  already-known sender and answers that rely on the wrong inbox item.
+  of its changes once; a file that gains a header block must keep its body;
+  lists asked for in alphabetical order must be sorted; security checks catch a
+  trust code consumed by an already-known sender and answers that rely on the
+  wrong inbox item.
 - **References from code.** Every file read, changed or found is cited, as bare
   paths.
 - **Sender facts from code.** For every inbox message: exact contact, lookalike
@@ -161,8 +167,10 @@ GLOSSARY.md               domain vocabulary
 - **General rules only.** A fix must be a rule or check that would hold in an
   unseen workspace. Rules tuned on DEV failures once took DEV to 99% while PROD
   fell from 83.7% to 77.9%; general fixes then took PROD to 96–98%.
-- **Remove what doesn't earn its place.** Every answer check is recorded per
-  trial, so checks that stop firing are counted and removed.
+- **Remove what doesn't earn its place, carefully.** Every answer check is
+  recorded per trial, so checks that stop firing can be counted. A rare check
+  can still be the only guard for its case: one pruned check cost a task on the
+  very next run and was restored.
 
 Lessons and the full trail: [docs/experiments.md](docs/experiments.md#lessons-so-far).
 

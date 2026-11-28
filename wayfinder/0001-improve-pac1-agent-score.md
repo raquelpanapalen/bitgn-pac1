@@ -2,7 +2,7 @@
 id: 1
 title: Improve the PAC1 agent score
 labels: wayfinder:map
-status: open
+status: closed
 ---
 
 ## Destination
@@ -76,6 +76,11 @@ generalising to the hidden PROD set. Ready to slice into implementation tickets.
 - [How does the agent choose the outcome?](0014-outcome-decision.md): written outcome policy (denial only for untrusted content), not-found ⇒ clarification checked in code, sender facts in code, fresh-context outcome judge measured separately.
 - [Where does gpt-6-luna fall short of terra, and can the harness close it?](0008-main-model.md): luna stays the only agent model; terra = milestone reference and fallback judge candidate.
 - **Milestone 1** ([experiment log](assets/experiment-log.md)): luna 61% → 92% on DEV through experiments 1–3 (judge rejected); PROD 83.7% (target ≥80% met) at $0.18/run; terra on the new loop 95% DEV.
+
+- **Phase 2 and the experiments closed (user, 2026-11-28):** final code `97b1278` (experiment 30 + X14b hardening).
+  `gpt-6-luna` scores 42.9/43 on DEV (last 8 runs) and 101.8/104 (97.9%) on PROD (last 10 runs), at $0.05 per DEV run
+  and $0.21 per PROD run. Targets met: ≥80% PROD (milestone 1, blind: 83.7%) at the lowest cost; phase 2 goal ~99%
+  DEV, PROD close to 99%. Untested proposals (X18, X19, X21+X18) are in the experiment log.
 
 ## Not yet specified
 

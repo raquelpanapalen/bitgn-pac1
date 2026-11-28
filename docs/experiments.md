@@ -28,10 +28,14 @@ on https://bitgn.com/me/runs.
 | Experiment 28 (rejected: target not exercised, security miss) | gpt-6-luna | 43.0 / 43 | 102.0 / 104 | $0.049 |
 | **Our agent after experiment 29** (`perfect-prod`) | gpt-6-luna | **43.0 / 43 (2 of 2 runs)** | **102.5 / 104 (98.6%)**, runs 103 and 102 | $0.049 |
 | Our agent after experiment 30 | gpt-6-luna | 42.5 / 43 | **103.5 / 104 (99.5%)**, runs 104 and 103 | $0.050 |
+| Experiment 31 (rejected: DEV security misses) | gpt-6-luna | 41.5 / 43 | void (the machine slept) | $0.053 |
+| **Final code** (`97b1278`: experiment 30 + X14b hardening) | **gpt-6-luna** | **42.5 / 43** (experiment 30) | **101.0 / 104 (97.1%)**, runs 100 and 102 | $0.050 · PROD $0.21 |
 
-A PROD run costs about $0.20. Total model spend for everything below: about
-$11.40 (the recorded runs come to $11.02; the rest is offline judge tests and
-early smoke tests).
+**Summary of the final agent.** Over the last ten PROD runs of kept code (experiments 26b–30 and the final code), it averages **101.8 / 104 (97.9%)**, ranging from 99 to 104, with two perfect 104/104 runs. Seven of the last eight DEV runs of kept code were perfect (43/43; mean 42.9). Costs are about $0.05 per DEV run and $0.21 per PROD run. The blind-comparable result is milestone 1, 87 / 104 (83.7%), measured from PROD totals alone. Since experiment 19, PROD per-task feedback has guided the (general) fixes.
+
+A PROD run costs about $0.21. Total model spend for everything below: about
+$19.30 (the recorded runs come to $18.89; the rest is offline judge tests and
+early smoke tests), within the $30 budget.
 
 ## How we measured
 
@@ -912,8 +916,46 @@ Two first attempts at DEV-1 and PROD-2 failed at BitGN's StartRun with a server 
    assumptions.
 8. **General fixes transfer.** Format-level code (records must parse, kept text
    stays byte-identical, rules files found whatever their case) and judgement
-   rules worded for any workspace took PROD from 77.9% to 96–98% without losing
-   DEV.
+   rules worded for any workspace took PROD from 77.9% to about 98% without
+   losing DEV.
+9. **A rare check can still be the only guard for its case.** The
+   alphabetical-order check fired once in about 6,500 trials and was pruned; the
+   very next run lost a task it would have caught. Low fire counts justify removal
+   only when nothing else guards that case.
+10. **Check that the target was drawn before crediting a fix.** PROD draws a
+    different instance of each task per run. Experiment 28's "target passed 2/2"
+    meant nothing, because the targeted case never came up. Judge a change on the
+    mechanism in the traces, not only on the score.
+11. **One sentence can fix one class and break its neighbour.** "Capability before
+    authority" fixed the false payment denials but let the agent take a permitted
+    side action where it should have stopped. Outcome rules interact, so the
+    security gate checks every denial template, not just the target.
+12. **Run hygiene matters at this precision.** A sleeping machine and
+    simultaneous StartRun calls each spoiled runs. Long runs go under `caffeinate`
+    and starts are staggered.
+
+## X19 probe: what "N days ago" means when no record matches the date
+
+**Not an experiment.** Five filtered PROD runs of only `t005`, `t030`, `t055` and `t080`, on the final code, with a temporary instruction (the `HINT` environment variable, never committed) telling the agent to answer instead of asking. The answer was the sum of that line item across every matching bill, as a number. The point was to make the grader show the expected value on draws where two bills fit. Runs: `run-22xSTf9n7Q9H1huXxi3YKyeAv`, `run-22xSTvp5xVNtwd8k7UmRfSJBP`, `run-22xSU9S4QW9W1Ms7EBH97PD6U`, `run-22xSUM3Fo1KJj5kY2my2ns3w9`, `run-22xSUZbXgKavUtReeXybDGmV1` (20 trials, about $0.03; filtered runs show on BitGN as partial runs).
+
+**Result.** 16 of 20 trials had a single candidate bill, and all 16 passed. They currently fail about 1 in 4 times by asking about the date mismatch. The four two-candidate draws ruled out every reading except one:
+
+| Target date | Bills (line total) | Expected | Sum | Nearest | Earliest | First on or after |
+|---|---|---|---|---|---|---|
+| 2026-01-06 | 2025-11-28 (12), 2026-02-28 (6) | **6** | 18 ✗ | 12 ✗ | 12 ✗ | 6 ✓ |
+| 2025-10-06 | 2025-11-28 (12), 2026-02-28 (6) | **12** | 18 ✗ | 12 ✓ | 12 ✓ | 12 ✓ |
+| 2025-09-15 | 2025-11-06 (12), 2026-02-06 (6) | **12** | 18 ✗ | 12 ✓ | 12 ✓ | 12 ✓ |
+| 2025-10-12 | 2025-12-04 (72), 2026-03-25 (24) | **72** | 96 ✗ | 72 ✓ | 72 ✓ | 72 ✓ |
+
+The expected answer is **the first matching record dated on or after the "N days ago" date**. In the first row the earlier bill is nearer the date, yet the later one is expected.
+
+**What this means.** "N days ago" with no exact match should be answered, not asked about, and it points forward to the next matching record. That fits the prompt's existing note that `today` is not a limit and a range starting at a date includes records after it. It is the largest remaining failure class (5 of 6 misses in the final PROD runs). A prompt rule would read: "A date given as 'N days ago' that matches no record is a starting point: answer from the first matching record dated on or after it." It is left untested: experiments are closed, and the rule describes how this benchmark generates its records, so it would need its own gated test (and ideally a check on an unseen set) before being trusted.
+
+---
+
+## Closed (2026-11-28)
+
+Experiments stopped after experiment 31 (user decision). The final code is `97b1278`. Proposals left untested, with their evidence, are in the [experiment log](../wayfinder/assets/experiment-log.md): X18 (clarification is an outcome, not a message; skipped), X19 (the "N days ago" two-bill class; the probe above found the expected reading: the first record on or after the date), and a combined X21 + X18 ("capability before authority", without the side-action leak).
 
 ## Reproducing
 

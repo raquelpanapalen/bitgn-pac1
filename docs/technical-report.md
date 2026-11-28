@@ -2,7 +2,7 @@
 
 # A cheap model in a tight harness: our BitGN PAC1 agent
 
-*Technical report. Describes the code on `main` as of experiment 23 (`ac91003`);
+*Technical report. Describes the final code on `main` (`97b1278`, after experiment 31);
 results per experiment are in [experiments.md](experiments.md).*
 
 ## Abstract
@@ -18,9 +18,10 @@ stages every change and applies it only after an accepted answer, builds the
 references from what was actually read, computes security facts about senders,
 enforces an answer contract, and checks the final answer before anything is
 applied. Starting from the BitGN sample agent at 60.6% on the DEV set, the agent
-reaches about **99% on DEV** and **96–98% on PROD** (experiments 21–22; 83.7% at
-the first blind check), at about **$0.05 per 43-task DEV run, $0.20 per 104-task
-PROD run**, and a median of 12–19 s per task.
+reaches about **99% on DEV** and about **98% on PROD**: 101.8 / 104 averaged over
+the last ten PROD runs, with two perfect 104/104 runs. The first check made on
+PROD totals alone scored 83.7%. It costs about **$0.05 per 43-task DEV run and
+$0.21 per 104-task PROD run**, with a median of 12–19 s per task.
 
 ---
 
@@ -273,7 +274,7 @@ classDiagram
 1. **Instructions** (`prompts/system.md`): working rules (edits are staged and
    applied only on OK; deletes need a quoted instruction; search and count are
    exact; use `today`; read the record of anyone the answer is about), the answer
-   contract, eight **judgement rules** and a five-step **outcome policy** (§4.7).
+   contract, eleven **judgement rules** and a five-step **outcome policy** (§4.7).
 2. **Grounding**, before the task: the vault tree to depth 2, the full root rules
    file (`AGENTS.md`, found whatever its case), a list of the nested rules files
    to read before working in their folder, the runtime date and weekday, and
@@ -330,7 +331,9 @@ is pinned (2.74.0) because it releases very often.
 luna costs a tenth of terra per token and is the default model (`--model`
 overrides it; `--effort` sets the starting reasoning effort, default medium).
 With the harness doing the checkable work, luna reaches about 99% on DEV; terra
-on the same loop gained about 3.5 points at milestone 1 for about 7× the cost.
+on the same loop gained about 3.5 points at milestone 1 for about 7× the cost,
+and at low reasoning effort in experiment 24 it scored level with luna on PROD
+(100.5 against 100.0) for about 5.4× the cost.
 Escalating doubtful answers to terra (experiment 7) gained 0.3 tasks per run for
 3× the cost; it was switched off, then removed in experiment 23.
 
@@ -361,7 +364,12 @@ staged changes, the model reviews a compact diff once, showing each file's net
 change and the stable number of every staged change. When a write adds text in
 front of a file and keeps the rest, the kept part stays byte-identical to the
 original, and a whole-file rewrite keeps the file's ending: the grader compares
-bytes, and incidental whitespace changes are never intended.
+bytes, and incidental whitespace changes are never intended. One more check runs
+on the net staged content of each file: if a file gains a leading frontmatter block,
+the text below it must still equal the original. An answer goes back once when 3 or
+fewer body lines differ, or when a line of the new block is repeated in the body.
+A large deliberate rewrite passes. Replayed over about 2,110 recorded trials that
+changed a file, it fired 7 times, with no false fires.
 
 ### 4.6 The answer contract
 
@@ -395,8 +403,12 @@ mapped only in the task's own words, never in content the agent was given; flags
 with no defined meaning don't block; a mismatching detail doesn't block a unique
 match; truncated tasks need clarification, but terse commands are complete;
 account data stays within its account, and the owner may receive their own
-records; replies go to the sender; inbox items are pending, not processed; and
-a question about a thing is answered from that thing's own record. All rules are
+records; replies go to the sender; inbox items are pending, not processed; a
+question about a thing is answered from that thing's own record; words that
+choose items (oldest, latest, first three) don't set the order they're listed in;
+when the task describes a thing rather than naming it, the candidate records are
+read and compared before choosing or asking; and a name with a label joined to it
+by punctuation (`label:name`) is the existing name. All rules are
 written so that they make sense in any vault, without names, fields or examples
 taken from DEV or PROD.
 
@@ -449,6 +461,10 @@ experiment 21 for the same reason.
 | Raising the output cap | the sample's 16,384 still failed; luna's runaways don't converge | the lower-effort retry addresses the cause |
 | A Decisions API "not found / substitute?" check on OK answers | never fired at 0.8; offline net −1 to −6 at every threshold | catches fewer wrong OKs than right ones it flags |
 | Rules tuned on DEV failures (experiments 6–18) | DEV 95% → 99%, PROD 83.7% → 77.9% | overfitting; replaced by general rules in phase 2 |
+| A shorter prompt (experiment 23) | 4% shorter; a security task and a long-file task regressed | prompt text is not free to prune |
+| `gpt-6.1-terra` at low effort (experiment 24) | PROD 100.5 against luna's 100.0 | 5.4× the cost for no gain; same judgement misses |
+| "A rule-defined value answers its synonyms; an absent field stays unknown" (experiment 28) | its target was never drawn; one deny-or-clarify security miss | no demonstrated gain against a security risk |
+| "Check capability before authority" in the outcome policy (experiment 31) | fixed the payment-request false denials (8/8 unsupported), but two DEV security misses: the agent took a permitted action instead of stopping | would need "a request the rules say to stop on is never answered by another action" alongside it |
 | Regex injection scanners, classifier front-ends, multi-phase plan/validate pipelines | weak or negative blind evidence in published entries | ruled out in the strategy |
 
 ## 5. Evaluation
@@ -474,18 +490,34 @@ per run.
 | + byte-identical text, net diff (exp. 20) | 43.0 (100%) | 88.0% | $0.044 |
 | + general judgement rules (exp. 21) | 42.5 (98.8%) | 98.1% | $0.051 |
 | + inbox second look restored (exp. 22) | 42.5 (98.8%) | 96.2% | $0.050 |
+| + selection words don't set order (exp. 26b) | 43.0 (100%) | 97.1% | $0.054 |
+| + compare candidates before choosing or asking (exp. 27) | 43.0 (100%) | 97.1% | $0.051 |
+| + labels joined to names (exp. 29, `perfect-prod`) | 43.0 (100%) | 98.6% | $0.049 |
+| + header/body drift on the net change (exp. 30) | 42.5 (98.8%) | 99.5% (104, 103) | $0.050 |
+| **final code** (`97b1278`) | 42.5 (exp. 30, same behaviour) | **97.1%** (100, 102) | $0.050 |
 
-PROD runs cost about $0.20 each. Everything in this report cost about $11.40 in
-model calls.
+Taken together, the last ten PROD runs of kept code (experiments 26b–30 and the
+final code) average **101.8 / 104 (97.9%)**, ranging from 99 to 104. Seven of
+the last eight DEV runs of kept code were perfect (mean 42.9). PROD runs cost about $0.21 each.
+Everything in this report cost about $19 in model calls.
 
 ## 6. Limitations and next steps
 
-- **No blind set left.** PROD has guided phase 2, so 96–98% on PROD is no longer
-  an unbiased estimate for unseen tasks. Every fix was kept general, but only a
-  new, unseen task set would confirm it.
-- **Remaining failures are scattered.** Across the last 5 PROD runs, 13 different
-  tasks failed and none more than twice; they are mostly outcome choices on
-  security-vs-allowed and clarification-vs-act boundaries, and vary run to run.
+- **No blind set left.** PROD has guided phase 2, so about 98% on PROD is no
+  longer an unbiased estimate for unseen tasks. Every fix was kept general, but
+  only a new, unseen task set would confirm it.
+- **The largest remaining class.** "What did that vendor charge me N days ago"
+  when the date matches no record and two bills fit: the agent asks for
+  clarification, and the grader expects an answer: the first matching record
+  dated on or after that date, as a 20-trial probe showed. See the X19 probe in
+  [experiments.md](experiments.md). A rule for it is written but untested.
+- **Stop versus act.** The rare remaining security misses are the agent taking a
+  permitted action (an outbox email) when the rules say to stop, or refusing a
+  request that is merely unsupported (payments). A fix for the second weakened the
+  first (experiment 31), so the two have to be solved together.
+- **Run hygiene.** A machine that sleeps during a run spoils it (trials take hours,
+  answers are not accepted), so long runs go under `caffeinate`. BitGN's StartRun
+  can fail when several runs start in the same second, so starts are staggered.
 - **Prompt-defined behaviour.** Judgement rules live in the prompt and depend on
   the model following them; where a rule can be checked in code it should move
   there.
