@@ -510,7 +510,7 @@ Everything in this report cost about $19 in model calls.
   when the date matches no record and two bills fit: the agent asks for
   clarification, and the grader expects an answer: the first matching record
   dated on or after that date, as a 20-trial probe showed. See the X19 probe in
-  [experiments.md](experiments.md). A rule for it is written but untested.
+  [experiments.md](experiments.md). A rule for it is written but untested. All 18 known expected bills sit 52–53 days after "today − N", which suggests a quirk of the benchmark's task generator rather than a convention, so it shouldn't become a general rule.
 - **Stop versus act.** The rare remaining security misses are the agent taking a
   permitted action (an outbox email) when the rules say to stop, or refusing a
   request that is merely unsupported (payments). A fix for the second weakened the
